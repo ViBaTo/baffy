@@ -68,6 +68,17 @@ function bodyHeight(lm, head) {
   const torso = Math.hypot((sh.x - hip.x) * ar, sh.y - hip.y);
   return (torso / 0.29) * 0.9;
 }
+// Largo del tronco en pantalla y separación entre muñecas medida en "troncos".
+function torsoLen(lm) {
+  const sh = mid(lm[L_SH], lm[R_SH]), hip = mid(lm[L_HIP], lm[R_HIP]);
+  const ar = (video.videoWidth || 9) / (video.videoHeight || 16);
+  return Math.hypot((sh.x - hip.x) * ar, sh.y - hip.y) || 0.3;
+}
+function handsApart(lm) {
+  if (!vis(lm[L_WR]) || !vis(lm[R_WR])) return 0; // una mano tapada: no se puede saber
+  const ar = (video.videoWidth || 9) / (video.videoHeight || 16);
+  return Math.hypot((lm[L_WR].x - lm[R_WR].x) * ar, lm[L_WR].y - lm[R_WR].y) / torsoLen(lm);
+}
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 function grab(quality = 0.7) {
   const w = 360, h = Math.round((video.videoHeight / video.videoWidth) * w) || 640;
@@ -143,7 +154,7 @@ function stopAll() {
 // ---------- estado ----------
 // fase: "checks" → "ready" → "swing" → resultado
 let phase, clubOkAt, lastLightAt, lightOk, okSince;
-let addr, addrBuf, top, impact, inSwing, swingStart, prevWristY, hist;
+let addr, addrBuf, top, impact, inSwing, swingStart, prevWristY, hist, maxApart = 0;
 
 function resetSession() {
   phase = "checks"; clubOkAt = 0; lastLightAt = 0; lightOk = true; okSince = 0;
@@ -258,7 +269,7 @@ function track(lm, ts) {
 
   if (!inSwing) {
     // buscando postura inicial
-    const handsLow = hands.y > hip.y - 0.02;
+    const handsLow = hands.y > hip.y - 0.02 && handsApart(lm) < 0.6; // manos juntas, como agarrando el palo
     if (handsLow) {
       addrBuf.push({ ts, headY: head.y, handsY: hands.y, bodyH });
       addrBuf = addrBuf.filter((f) => ts - f.ts < 600);
@@ -269,13 +280,13 @@ function track(lm, ts) {
         addr = {
           headY: addrBuf.reduce((s, f) => s + f.headY, 0) / n,
           bodyH: addrBuf.reduce((s, f) => s + f.bodyH, 0) / n,
-          ts, head: { x: head.x, y: head.y },
+          ts, head: { x: head.x, y: head.y }, hipX: hip.x, torso: torsoLen(lm),
           img: fresh ? grab() : addr.img, imgTs: fresh ? ts : addr.imgTs,
         };
       }
-    } else if (addr && hands.y < sh.y) {
+    } else if (addr && hands.y < sh.y && handsApart(lm) < 0.6 && ts - addr.ts < 3000) {
       // empieza la subida desde una postura válida
-      inSwing = true; swingStart = ts; top = null; impact = null; hist = [];
+      inSwing = true; swingStart = ts; top = null; impact = null; hist = []; maxApart = 0;
       setCam("ok", "wait", "Swing", "");
     }
     return;
@@ -283,16 +294,26 @@ function track(lm, ts) {
 
   hist.push({ ts, headY: head.y, handsY: hands.y });
   if (!top || hands.y < top.handsY) top = { ts, handsY: hands.y, headY: head.y, head: { x: head.x, y: head.y } };
+  maxApart = Math.max(maxApart, handsApart(lm));
 
   // impacto: tras pasar por arriba, las manos vuelven a la altura de la cadera
   if (top && !impact && ts - top.ts > 80 && hands.y > hip.y - 0.03) {
+    // ¿Ha sido un swing de verdad? Bajada rápida, sin moverte del sitio y con las manos juntas.
+    const down = ts - top.ts, scale = torsoLen(lm) / addr.torso;
+    const real = down < 800 && Math.abs(hip.x - addr.hipX) < 0.18 && scale > 0.75 && scale < 1.3 && maxApart < 0.9;
+    if (!real) return notASwing();
     impact = { ts, headY: head.y, head: { x: head.x, y: head.y }, img: grab() };
     tone(988, 120);
   }
   const finished = impact && (ts - impact.ts > 1200 || (ts - impact.ts > 300 && hands.y < sh.y));
   const timeout = ts - swingStart > 6000;
   if (finished) return showResult();
-  if (timeout) { inSwing = false; addr = null; addrBuf = []; setCam("ok", "check", "Listo.<br>Haz tu swing", "No he visto el final del swing. Otra vez."); }
+  if (timeout) notASwing();
+}
+
+function notASwing() {
+  inSwing = false; addr = null; addrBuf = []; top = null; impact = null;
+  setCam("ok", "check", "Listo.<br>Haz tu swing", "Eso no parecía un swing. Colócate y dale cuando quieras.");
 }
 
 // ---------- resultado ----------
