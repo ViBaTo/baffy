@@ -58,6 +58,16 @@ function headPoint(lm) {
   if (!pts.length) return lm[0];
   return { x: lm[0].x, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
 }
+// Altura del cuerpo en pantalla (nariz a tobillo). Si no se ven los pies,
+// se estima con el largo del tronco (hombros a cadera ≈ 29 % de la altura).
+function bodyHeight(lm, head) {
+  const aL = lm[L_ANK], aR = lm[R_ANK];
+  if (vis(aL) && vis(aR) && Math.max(aL.y, aR.y) < 0.98) return Math.max(aL.y, aR.y) - head.y;
+  const sh = mid(lm[L_SH], lm[R_SH]), hip = mid(lm[L_HIP], lm[R_HIP]);
+  const ar = (video.videoWidth || 9) / (video.videoHeight || 16);
+  const torso = Math.hypot((sh.x - hip.x) * ar, sh.y - hip.y);
+  return (torso / 0.29) * 0.9;
+}
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 function grab(quality = 0.7) {
   const w = 360, h = Math.round((video.videoHeight / video.videoWidth) * w) || 640;
@@ -193,13 +203,14 @@ function checks(lm, ts) {
   setPill("light", light);
   if (!lm || !vis(lm[NOSE])) {
     setPill("body", false); okSince = 0;
-    return light ? setCam("bad", "person", "No te veo", "Ponte delante del móvil, a 3 o 4 pasos")
+    return light ? setCam("bad", "person", "No te veo", "Ponte delante del móvil, a unos 2 metros")
                  : setCam("bad", "sun", "Falta luz", "Ponte de cara a la luz");
   }
-  const head = lm[NOSE], ankL = lm[L_ANK], ankR = lm[R_ANK];
-  const feet = vis(ankL) && vis(ankR) && Math.max(ankL.y, ankR.y) < 0.97;
+  const head = lm[NOSE], knL = lm[25], knR = lm[26];
+  // Basta con verte de la cabeza a las rodillas: así el móvil puede estar a unos 2 metros.
+  const feet = vis(knL) && vis(knR) && Math.max(knL.y, knR.y) < 0.98 && vis(lm[L_HIP]) && vis(lm[R_HIP]);
   const headIn = head.y > 0.06;
-  const bodyH = feet ? Math.max(ankL.y, ankR.y) - head.y : 1;
+  const bodyH = feet ? bodyHeight(lm, head) : 1;
   const tooFar = feet && headIn && bodyH < 0.38;
   const bodyOk = feet && headIn && !tooFar;
   setPill("body", bodyOk);
@@ -207,8 +218,8 @@ function checks(lm, ts) {
   if (!bodyOk) {
     okSince = 0;
     if (tooFar) return setCam("bad", "down", "Acércate<br>un paso", "Te veo muy pequeño");
-    if (!feet && !headIn) return setCam("bad", "up", "Aléjate<br>un paso", "No te veo ni la cabeza ni los pies");
-    if (!feet) return setCam("bad", "up", "Aléjate<br>un paso", "No te veo los pies");
+    if (!feet && !headIn) return setCam("bad", "up", "Aléjate<br>un paso", "No te veo ni la cabeza ni las rodillas");
+    if (!feet) return setCam("bad", "up", "Aléjate<br>un paso", "No te veo las rodillas");
     return setCam("bad", "up", "Aléjate<br>un paso", "No te veo la cabeza");
   }
   if (!light) { okSince = 0; return setCam("bad", "sun", "Falta luz", "Ponte de cara a la luz"); }
@@ -243,8 +254,7 @@ function track(lm, ts) {
   const hands = wr.length === 2 ? mid(wr[0], wr[1]) : wr[0];
   const hip = mid(lm[L_HIP], lm[R_HIP]);
   const sh = mid(lm[L_SH], lm[R_SH]);
-  const ank = Math.max(lm[L_ANK].y, lm[R_ANK].y);
-  const bodyH = ank - head.y;
+  const bodyH = bodyHeight(lm, head);
 
   if (!inSwing) {
     // buscando postura inicial
