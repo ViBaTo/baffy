@@ -80,8 +80,8 @@ function handsApart(lm) {
   return Math.hypot((lm[L_WR].x - lm[R_WR].x) * ar, lm[L_WR].y - lm[R_WR].y) / torsoLen(lm);
 }
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-function grab(quality = 0.7) {
-  const w = 360, h = Math.round((video.videoHeight / video.videoWidth) * w) || 640;
+function grab(w = 360) {
+  h = Math.round((video.videoHeight / video.videoWidth) * w) || 640;
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const x = c.getContext("2d"); x.translate(w, 0); x.scale(-1, 1); x.drawImage(video, 0, 0, w, h);
   return c;
@@ -135,8 +135,23 @@ $("b-camera").onclick = async () => {
 };
 
 $("b-stop").onclick = stopAll;
-$("b-end").onclick = stopAll;
-$("b-again").onclick = () => { show("s-cam"); resetSwing(); running = true; requestAnimationFrame(loop); };
+$("b-results").onclick = () => { if (swings.length) openSummary(); };
+$("b-end").onclick = openSummary;
+$("b-again").onclick = resume;
+$("b-more").onclick = resume;
+$("b-exit").onclick = stopAll;
+document.querySelectorAll("#mode button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+
+function resume() { show("s-cam"); resetSwing(); running = true; requestAnimationFrame(loop); }
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll("#mode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+}
+function updateCount() {
+  const n = swings.length;
+  $("b-results").textContent = n ? `Ver resultados · ${n} ${n === 1 ? "swing" : "swings"}` : "Aún no hay swings";
+  $("b-results").disabled = !n;
+}
 $("b-points").onclick = () => {
   showPoints = !showPoints;
   $("s-cam").classList.toggle("points", showPoints);
@@ -154,15 +169,17 @@ function stopAll() {
 // ---------- estado ----------
 // fase: "checks" → "ready" → "swing" → resultado
 let phase, clubOkAt, lastLightAt, lightOk, okSince;
-let addr, addrBuf, top, impact, inSwing, swingStart, prevWristY, hist, maxApart = 0;
+let addr, addrBuf, top, low, frozenAt, inSwing, swingStart, frames, maxApart = 0;
+let swings = [], mode = "uno", fpsAvg = 0, lastFrameTs = 0;
 
 function resetSession() {
   phase = "checks"; clubOkAt = 0; lastLightAt = 0; lightOk = true; okSince = 0;
   ["body", "light", "club"].forEach((k) => setPill(k, false));
+  swings = []; swingCount = 0; updateCount(); setMode(mode);
   resetSwing();
 }
 function resetSwing() {
-  addr = null; addrBuf = []; top = null; impact = null; inSwing = false; swingStart = 0; prevWristY = null; hist = [];
+  addr = null; addrBuf = []; top = null; low = null; frozenAt = 0; inSwing = false; swingStart = 0; frames = [];
   if (phase && phase !== "checks") { phase = "ready"; setCam("ok", "check", "Listo.<br>Haz tu swing", "No hace falta que toques nada"); }
 }
 
@@ -176,6 +193,8 @@ function loop() {
       const res = landmarker.detectForVideo(video, ts);
       const lm = res.landmarks?.[0] || null;
       drawPoints(lm);
+      if (lastFrameTs) fpsAvg = fpsAvg ? fpsAvg * 0.9 + (1000 / (ts - lastFrameTs)) * 0.1 : 1000 / (ts - lastFrameTs);
+      lastFrameTs = ts;
       if (phase === "checks") checks(lm, ts);
       else track(lm, ts);
     }
@@ -253,120 +272,177 @@ function checks(lm, ts) {
 }
 
 // ---------- detección del swing ----------
-// 1. Postura inicial: manos por debajo de la cadera y quietas ~0,5 s.
-// 2. Subida: manos por encima de los hombros. Guardamos el punto más alto.
-// 3. Impacto: las manos vuelven a la altura de la cadera. Ahí medimos la cabeza.
-// 4. Final: manos arriba otra vez o 1,5 s después → resultado.
+// 1. Postura inicial: manos juntas, por debajo de la cadera y quietas medio segundo.
+// 2. Subida: las manos pasan por encima de los hombros. Guardamos cada imagen desde aquí.
+// 3. Arriba: el punto más alto de las manos ANTES de que empiece la bajada.
+// 4. Golpe: el punto más bajo de las manos entre la bajada y el final.
+// 5. Final: manos arriba otra vez (al otro lado) o 0,7 s después de empezar a bajar.
+// Las fotos del resultado son exactamente las imágenes en las que se ha medido.
 function track(lm, ts) {
-  if (!lm || !vis(lm[NOSE])) return;
-  const head = headPoint(lm);
+  if (!lm) return;
+  const headOk = vis(lm[NOSE]);
+  const head = headOk ? headPoint(lm) : null;
   const wr = [lm[L_WR], lm[R_WR]].filter(vis);
-  if (!wr.length) return;
-  const hands = wr.length === 2 ? mid(wr[0], wr[1]) : wr[0];
+  const hands = wr.length === 2 ? mid(wr[0], wr[1]) : wr[0] || null;
   const hip = mid(lm[L_HIP], lm[R_HIP]);
   const sh = mid(lm[L_SH], lm[R_SH]);
-  const bodyH = bodyHeight(lm, head);
+  const torso = torsoLen(lm);
 
   if (!inSwing) {
-    // buscando postura inicial
-    const handsLow = hands.y > hip.y - 0.02 && handsApart(lm) < 0.6; // manos juntas, como agarrando el palo
+    if (!head || !hands) return;
+    const handsLow = hands.y > hip.y - 0.02 && handsApart(lm) < 0.6;
     if (handsLow) {
-      addrBuf.push({ ts, headY: head.y, handsY: hands.y, bodyH });
+      addrBuf.push({ ts, headY: head.y, handsY: hands.y, bodyH: bodyHeight(lm, head) });
       addrBuf = addrBuf.filter((f) => ts - f.ts < 600);
-      const still = addrBuf.length > 8 && Math.max(...addrBuf.map((f) => f.handsY)) - Math.min(...addrBuf.map((f) => f.handsY)) < 0.03;
+      const ys = addrBuf.map((f) => f.handsY);
+      const still = addrBuf.length >= 5 && ts - addrBuf[0].ts > 350 && Math.max(...ys) - Math.min(...ys) < 0.03;
       if (still) {
-        const n = addrBuf.length;
-        const fresh = !addr || ts - addr.imgTs > 400;
+        const n = addrBuf.length, fresh = !addr || ts - addr.imgTs > 400;
         addr = {
           headY: addrBuf.reduce((s, f) => s + f.headY, 0) / n,
           bodyH: addrBuf.reduce((s, f) => s + f.bodyH, 0) / n,
-          ts, head: { x: head.x, y: head.y }, hipX: hip.x, torso: torsoLen(lm),
-          img: fresh ? grab() : addr.img, imgTs: fresh ? ts : addr.imgTs,
+          ts, head: { x: head.x, y: head.y }, hipX: hip.x, torso,
+          img: fresh ? grab(300) : addr.img, imgTs: fresh ? ts : addr.imgTs,
         };
       }
     } else if (addr && hands.y < sh.y && handsApart(lm) < 0.6 && ts - addr.ts < 3000) {
-      // empieza la subida desde una postura válida
-      inSwing = true; swingStart = ts; top = null; impact = null; hist = []; maxApart = 0;
+      inSwing = true; swingStart = ts; top = null; low = null; frozenAt = 0; frames = []; maxApart = 0;
       setCam("ok", "wait", "Swing", "");
-    }
-    return;
+    } else return;
+    if (!inSwing) return;
   }
 
-  hist.push({ ts, headY: head.y, handsY: hands.y });
-  if (!top || hands.y < top.handsY) top = { ts, handsY: hands.y, headY: head.y, head: { x: head.x, y: head.y } };
-  maxApart = Math.max(maxApart, handsApart(lm));
+  // Dentro del swing: guardamos cada imagen con sus medidas.
+  const f = { ts, head, handsY: hands ? hands.y : null, handsX: hands ? hands.x : null, hipX: hip.x, torso, img: frames.length < 90 ? grab(300) : null };
+  frames.push(f);
+  if (hands) maxApart = Math.max(maxApart, handsApart(lm));
 
-  // impacto: tras pasar por arriba, las manos vuelven a la altura de la cadera
-  if (top && !impact && ts - top.ts > 80 && hands.y > hip.y - 0.03) {
-    // ¿Ha sido un swing de verdad? Bajada rápida, sin moverte del sitio y con las manos juntas.
-    const down = ts - top.ts, scale = torsoLen(lm) / addr.torso;
-    const real = down < 800 && Math.abs(hip.x - addr.hipX) < 0.18 && scale > 0.75 && scale < 1.3 && maxApart < 0.9;
-    if (!real) return notASwing();
-    impact = { ts, headY: head.y, head: { x: head.x, y: head.y }, img: grab() };
-    tone(988, 120);
+  if (!frozenAt) {
+    // Subida: buscamos el punto más alto de las manos.
+    if (hands && head && (!top || hands.y < top.handsY)) top = f;
+    // La bajada empieza cuando las manos han caído medio tronco desde arriba,
+    // o cuando reaparecen arriba al otro lado del cuerpo (se nos escapó la bajada).
+    const dropped = top && hands && hands.y > top.handsY + 0.5 * torso;
+    const otherSide = top && hands && ts - top.ts > 150 && hands.y < sh.y &&
+      Math.sign(hands.x - hip.x) !== Math.sign(top.handsX - top.hipX) && Math.abs(hands.x - hip.x) > 0.3 * torso;
+    if (dropped) { frozenAt = ts; low = f; }
+    else if (otherSide) { frozenAt = ts; return finish(ts, true); }
+  } else {
+    if (hands && (!low || hands.y > low.handsY)) low = f;
+    const upAgain = hands && low && ts - low.ts > 120 && hands.y < sh.y;
+    if (upAgain || ts - frozenAt > 700) return finish(ts, false);
   }
-  const finished = impact && (ts - impact.ts > 1200 || (ts - impact.ts > 300 && hands.y < sh.y));
-  const timeout = ts - swingStart > 6000;
-  if (finished) return showResult();
-  if (timeout) notASwing();
+  if (ts - swingStart > 5000) notASwing("No he visto el final del swing.");
 }
 
-function notASwing() {
-  inSwing = false; addr = null; addrBuf = []; top = null; impact = null;
-  setCam("ok", "check", "Listo.<br>Haz tu swing", "Eso no parecía un swing. Colócate y dale cuando quieras.");
+function finish(ts, missedDown) {
+  // Imagen del golpe: la de las manos más bajas. Si la bajada se escapó, la del medio entre arriba y ahora.
+  let imp = low;
+  if (missedDown || !imp) {
+    const tMid = (top.ts + ts) / 2;
+    imp = frames.filter((f) => f.ts > top.ts).sort((a, b) => Math.abs(a.ts - tMid) - Math.abs(b.ts - tMid))[0];
+  }
+  // Si en esa imagen no se ve la cabeza, usamos la más cercana en la que sí.
+  if (imp && !imp.head) imp = frames.filter((f) => f.head && f.ts > top.ts).sort((a, b) => Math.abs(a.ts - imp.ts) - Math.abs(b.ts - imp.ts))[0];
+  if (!top || !imp || !imp.head) return notASwing("No te he visto bien la cabeza en el golpe.");
+
+  const down = imp.ts - top.ts, scale = imp.torso / addr.torso;
+  if (down > 900) return notASwing("Eso no parecía un swing: la bajada ha sido muy lenta.");
+  if (Math.abs(imp.hipX - addr.hipX) > 0.18 || scale < 0.75 || scale > 1.3) return notASwing("Te has movido del sitio. Colócate y dale otra vez.");
+  if (maxApart > 0.9) return notASwing("Eso no parecía un swing.");
+  saveSwing(top, imp);
+}
+
+function notASwing(why) {
+  inSwing = false; addr = null; addrBuf = []; top = null; low = null; frames = [];
+  setCam("ok", "check", "Listo.<br>Haz tu swing", why || "Eso no parecía un swing.");
 }
 
 // ---------- resultado ----------
-function cm(dy) { return Math.round((dy / addr.bodyH) * heightCm * 0.9); } // nariz→tobillo ≈ 90 % de la altura
-
-function showResult() {
-  running = false; swingCount++;
-  const riseTop = cm(addr.headY - top.headY);      // positivo = la cabeza sube
-  const riseImp = cm(addr.headY - impact.headY);
-  const worst = Math.max(riseTop, riseImp);
-  const where = riseImp >= riseTop ? "en el golpe" : "al subir el palo";
-
-  let title, text;
-  if (worst >= 8) {
-    title = riseImp >= riseTop ? "En el golpe, te levantas." : "Al subir el palo, te levantas.";
-    text = `Tu cabeza sube unos ${worst} cm ${where}. Por eso a veces le das a la bola por arriba. Prueba esto: imagina que tienes la cabeza apoyada en una pared y mantenla a la misma altura hasta después del golpe.`;
-  } else if (worst >= 4) {
-    title = "Subes un poco la cabeza.";
-    text = `Unos ${worst} cm ${where}. No es mucho, pero es justo lo que te comenta tu profesor. Prueba a mantener las rodillas flexionadas hasta después del golpe.`;
-  } else if (worst <= -6) {
-    title = "Bajas la cabeza.";
-    text = `Tu cabeza baja unos ${-worst} cm ${where}. Es menos habitual que levantarse. Intenta mantener la altura sin hundirte.`;
-  } else {
-    title = "Mantienes la altura.";
-    text = "Tu cabeza se queda prácticamente a la misma altura de principio a fin. Eso es lo que buscamos.";
-  }
-
-  $("r-over").textContent = `Swing ${swingCount}`;
-  $("r-title").textContent = title;
-  $("r-text").textContent = text;
-  $("r-numbers").innerHTML =
-    `<div><b>${fmt(riseTop)}</b><span>al subir el palo</span></div><div><b>${fmt(riseImp)}</b><span>en el golpe</span></div>`;
-  $("r-hint").textContent = "Prueba técnica: la medida es aproximada (unos pocos centímetros arriba o abajo) y depende de que no te muevas hacia el móvil. Desde esta vista no se puede medir el giro de cadera.";
-
-  drawMarked($("img-address"), addr.img, addr.head, addr.head);
-  drawMarked($("img-moment"), impact.img, addr.head, impact.head);
-  $("cap-moment").textContent = "En el golpe";
-  show("s-result");
-  tone(784, 160);
-  // vuelve a dejar listo el estado para el siguiente swing
-  inSwing = false; addr = null; addrBuf = [];
-}
 const fmt = (v) => (v > 0 ? `+${v}` : `${v}`) + " cm";
 
-function drawMarked(img, canvas, ref, now) {
-  if (!canvas) { img.removeAttribute("src"); return; }
+function saveSwing(topF, impF) {
+  const cm = (dy) => Math.round((dy / addr.bodyH) * heightCm * 0.9); // nariz→tobillo ≈ 90 % de la altura
+  const riseTop = cm(addr.headY - topF.head.y); // positivo = la cabeza sube
+  const riseImp = cm(addr.headY - impF.head.y);
+  const up = Math.max(riseTop, riseImp), down = Math.min(riseTop, riseImp);
+  const upWhere = riseImp >= riseTop ? "en el golpe" : "al subir el palo";
+  const downWhere = riseImp <= riseTop ? "en el golpe" : "al subir el palo";
+
+  let title, text, short;
+  if (up >= 8) {
+    title = riseImp >= riseTop ? "En el golpe, te levantas." : "Al subir el palo, te levantas.";
+    short = `Te levantas ${fmt(up)}`;
+    text = `Tu cabeza sube unos ${up} cm ${upWhere}. Por eso a veces le das a la bola por arriba. Prueba esto: imagina que tienes la cabeza apoyada en una pared y mantenla a la misma altura hasta después del golpe.`;
+  } else if (up >= 4) {
+    title = "Subes un poco la cabeza.";
+    short = `Subes un poco, ${fmt(up)}`;
+    text = `Unos ${up} cm ${upWhere}. No es mucho. Prueba a mantener las rodillas flexionadas hasta después del golpe.`;
+  } else if (down <= -8) {
+    title = "Bajas la cabeza.";
+    short = `Bajas ${fmt(down)}`;
+    text = `Tu cabeza baja unos ${-down} cm ${downWhere}. Agacharse un poco en la bajada es habitual, pero si es mucho puedes darle al suelo antes que a la bola.`;
+  } else {
+    title = "Mantienes la altura.";
+    short = "Mantienes la altura";
+    text = "Tu cabeza se queda prácticamente a la misma altura de principio a fin. Eso es lo que buscamos.";
+  }
+  const fps = Math.round(fpsAvg);
+  const hint = (fps && fps < 14
+    ? `Tu móvil está analizando unas ${fps} imágenes por segundo, así que la imagen del golpe puede ir un pelín adelantada o atrasada. `
+    : "") + "Prueba técnica: la medida es aproximada. Mira las tres imágenes: si no son la postura inicial, lo más alto de la subida y el golpe, dímelo.";
+
+  swingCount++;
+  const sw = {
+    n: swingCount, title, text, short, hint, riseTop, riseImp,
+    imgs: [mark(addr.img, addr.head, addr.head), mark(topF.img, addr.head, topF.head), mark(impF.img, addr.head, impF.head)],
+  };
+  swings.push(sw); updateCount();
+  inSwing = false; addr = null; addrBuf = []; frames = []; top = null; low = null;
+
+  if (mode === "uno") { running = false; tone(784, 160); showDetail(sw); }
+  else { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Listo.<br>Haz tu swing", `Swing ${sw.n} guardado`); }
+}
+
+function showDetail(sw) {
+  $("r-over").textContent = `Swing ${sw.n}`;
+  $("r-title").textContent = sw.title;
+  $("r-text").textContent = sw.text;
+  $("r-numbers").innerHTML = `<div><b>${fmt(sw.riseTop)}</b><span>cabeza al subir el palo</span></div><div><b>${fmt(sw.riseImp)}</b><span>cabeza en el golpe</span></div>`;
+  $("r-hint").textContent = sw.hint;
+  ["img-address", "img-top", "img-impact"].forEach((id, i) => { if (sw.imgs[i]) $(id).src = sw.imgs[i]; else $(id).removeAttribute("src"); });
+  $("b-end").textContent = swings.length > 1 ? "Ver todos" : "Terminar";
+  show("s-result");
+}
+
+function openSummary() {
+  running = false;
+  const n = swings.length;
+  $("sum-title").textContent = n === 1 ? "Un swing grabado" : `${n} swings grabados`;
+  const ups = swings.filter((s) => Math.max(s.riseTop, s.riseImp) >= 8).length;
+  $("sum-text").textContent = !n ? "Todavía no he registrado ningún swing."
+    : ups ? `Te levantas en ${ups} de ${n}. Toca cualquiera para ver sus imágenes.`
+    : "En ninguno te levantas de forma clara. Toca cualquiera para ver sus imágenes.";
+  const list = $("sum-list"); list.innerHTML = "";
+  swings.forEach((sw) => {
+    const b = document.createElement("button");
+    b.className = "sum-row";
+    b.innerHTML = `<img alt="" src="${sw.imgs[2] || ""}"><span><b>Swing ${sw.n}</b><span>${sw.short}</span></span><i aria-hidden="true">›</i>`;
+    b.onclick = () => showDetail(sw);
+    list.appendChild(b);
+  });
+  show("s-summary");
+}
+
+// Dibuja sobre la imagen la altura inicial de la cabeza (línea) y dónde está ahora (círculo).
+function mark(canvas, ref, now) {
+  if (!canvas) return "";
   const c = document.createElement("canvas"); c.width = canvas.width; c.height = canvas.height;
   const x = c.getContext("2d"); x.drawImage(canvas, 0, 0);
-  const W = c.width, H = c.height, r = W * 0.06;
-  // imagen espejada: x → 1 - x
+  const W = c.width, H = c.height, r = W * 0.07;
   x.setLineDash([6, 6]); x.strokeStyle = "rgba(255,255,255,.95)"; x.lineWidth = 2;
   x.beginPath(); x.moveTo(0, ref.y * H); x.lineTo(W, ref.y * H); x.stroke();
   x.setLineDash([]); x.strokeStyle = "#1F4D36"; x.lineWidth = 4;
-  x.beginPath(); x.arc((1 - now.x) * W, now.y * H, r, 0, Math.PI * 2); x.stroke();
-  img.src = c.toDataURL("image/jpeg", 0.8);
+  x.beginPath(); x.arc((1 - now.x) * W, now.y * H, r, 0, Math.PI * 2); x.stroke(); // imagen espejada: x → 1 - x
+  return c.toDataURL("image/jpeg", 0.8);
 }

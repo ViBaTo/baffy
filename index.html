@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 
@@ -60,14 +60,22 @@
     <span class="pill" data-k="light">Hay luz</span>
     <span class="pill" data-k="club">Sitio para el palo</span>
   </div>
-  <button class="link-btn bottom" id="b-stop">Terminar</button>
+  <div class="cam-bottom">
+    <div class="seg" id="mode" role="group" aria-label="Modo de práctica">
+      <button data-mode="uno" aria-pressed="true">Swing a swing</button>
+      <button data-mode="seguida" aria-pressed="false">Sesión seguida</button>
+    </div>
+    <button class="btn light" id="b-results" disabled>Aún no hay swings</button>
+    <button class="link-btn" id="b-stop">Salir</button>
+  </div>
 </section>
 
 <!-- 4. Resultado -->
 <section id="s-result" class="screen result">
   <div class="frames">
     <figure><img id="img-address" alt="Tu postura al empezar"><figcaption>Al empezar</figcaption></figure>
-    <figure><img id="img-moment" alt="Tu postura en el momento medido"><figcaption id="cap-moment">En el golpe</figcaption></figure>
+    <figure><img id="img-top" alt="Lo más alto de la subida"><figcaption>Arriba</figcaption></figure>
+    <figure><img id="img-impact" alt="El momento del golpe"><figcaption>En el golpe</figcaption></figure>
   </div>
   <div class="result-body">
     <p class="over" id="r-over">Swing 1</p>
@@ -82,6 +90,20 @@
   </div>
 </section>
 
-<script type="module" src="app.js"></script>
+<!-- 5. Resumen de la sesión -->
+<section id="s-summary" class="screen">
+  <div class="sum-head">
+    <p class="over">Tu sesión</p>
+    <h1 id="sum-title"></h1>
+    <p class="lead" id="sum-text"></p>
+  </div>
+  <div id="sum-list" class="sum-list"></div>
+  <div class="btn-row">
+    <button class="btn" id="b-more">Seguir practicando</button>
+    <button class="btn ghost" id="b-exit">Salir</button>
+  </div>
+</section>
+
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>
