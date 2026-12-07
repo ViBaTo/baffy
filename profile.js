@@ -261,8 +261,9 @@ let backTo = "s-intro";
 function show(id) { document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id)); window.scrollTo(0, 0); }
 
 document.body.insertAdjacentHTML("beforeend", `
-<section id="s-profile" class="screen profile"><div id="pf-body"></div>
-  <div class="btn-row sticky"><button class="btn" id="pf-share">Compartir mi ficha</button><button class="btn ghost" id="pf-back">Volver</button></div>
+<section id="s-profile" class="screen profile">
+  <header class="pf-bar-top"><button class="pf-ico" id="pf-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span>Perfil</span><button class="pf-txt" id="pf-edit">Editar</button></header>
+  <div id="pf-body"></div>
 </section>
 <section id="s-profile-edit" class="screen">
   <div class="sum-head"><p class="over">Tu ficha de socio</p><h1>Tus datos</h1></div>
@@ -286,12 +287,12 @@ document.body.insertAdjacentHTML("beforeend", `
   <div id="hc-ask">
     <h1>¿Tienes hándicap?</h1>
     <p class="sub">Es el número de tu licencia de golf. Si acabas de empezar, puede que aún no lo tengas.</p>
-    <div class="hc-opts"><button class="btn" id="hc-yes">Sí, lo sé</button><button class="btn ghost" id="hc-dunno">Sí, pero no sé cuál es</button><button class="btn ghost" id="hc-no">Todavía no</button></div>
+    <div class="hc-opts"><button id="hc-yes">Sí, lo sé<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button><button id="hc-dunno">Sí, pero no sé cuál es<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button><button id="hc-no">Todavía no<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>
   </div>
   <div id="hc-num" hidden>
     <h1>Tu hándicap</h1>
     <p class="sub" id="hc-sub"></p>
-    <a class="btn ghost hc-link" id="hc-link" href="https://rfegolf.es/consulta-handicap" target="_blank" rel="noopener">Mirarlo en la federación</a>
+    <a class="hc-link" id="hc-link" href="https://rfegolf.es/consulta-handicap" target="_blank" rel="noopener">Mirarlo en la federación</a>
     <form class="field code" id="hc-form"><input id="hc-q" inputmode="decimal" autocomplete="off" placeholder="Por ejemplo, 36"><button id="hc-go">Guardar</button></form>
     <p class="help" id="hc-help"></p>
     <div class="hc-foot"><span></span><button class="link-btn" id="hc-skip">Ahora no</button></div>
@@ -406,39 +407,40 @@ export function open(from) {
   if (!pr && !p.sessions) return edit(backTo);
   const name = fullName(pr) || "Tu nombre", hcp = pr ? num(pr.hcp) : null, mb = member();
   const two = hcp !== null && p.swingHcp !== null;
+  const left = mb ? mb.invitations.filter((i) => !i.used).length : 0;
   $("pf-body").innerHTML = `
   <div class="ficha">
     <div class="ficha-top"><span>Baffy</span><span>${mb ? socio(mb) : "Ficha de socio"}</span></div>
     <h1>${esc(name)}</h1>
-    ${pr && pr.club ? `<p class="ficha-club">${esc(pr.club)}</p>` : ""}
-    <div class="ficha-hcp">
-      <div><small>Tu licencia dice</small><b>${hcp !== null ? fmtH(hcp) : "—"}</b></div>
-      <div class="now"><small>Tu swing juega como un</small><b>${p.swingHcp !== null ? p.swingHcp : "—"}</b></div>
-    </div>
-    <p class="ficha-line">${two && hcp - p.swingHcp >= 1 ? `Tienes ${Math.round(hcp - p.swingHcp)} golpes esperándote en el campo.` : hcp === null ? (pr && pr.noHcp ? `Aún no tienes hándicap. <button class="link-btn inline" id="pf-addhcp">Cuando lo tengas, añádelo aquí.</button>` : `<button class="link-btn inline" id="pf-addhcp">Añade el hándicap de tu licencia</button> para ver tus dos números.`) : "Baffy todavía te está conociendo. El segundo número aparece cuando superes tu primer problema."}</p>
-    ${p.idle ? `<p class="ficha-warn">Llevas ${p.idleWeeks} semanas sin practicar y tu swing empieza a notarlo.</p>` : p.idleWeeks === 3 && p.swingHcp !== null ? `<p class="ficha-warn">Llevas tres semanas sin practicar. Tu ${p.swingHcp} empieza a peligrar.</p>` : ""}
-    <div class="ficha-foot"><span>Con Baffy desde ${mes(p.since)}</span><button class="link-btn" id="pf-edit">Editar</button></div>
+    <p class="ficha-club">${pr && pr.club ? esc(pr.club) + " · " : ""}Desde ${mes(p.since)}</p>
   </div>
+  <div class="pf-cols two">
+    <div><small>Tu licencia dice</small><b>${hcp !== null ? fmtH(hcp) : "—"}</b></div>
+    <div class="now"><small>Tu swing juega como un</small><b>${p.swingHcp !== null ? p.swingHcp : "—"}</b></div>
+  </div>
+  <p class="pf-line">${two && hcp - p.swingHcp >= 1 ? `Tienes ${Math.round(hcp - p.swingHcp)} golpes esperándote en el campo.` : hcp === null ? (pr && pr.noHcp ? `Aún no tienes hándicap. <button class="link-btn inline" id="pf-addhcp">Cuando lo tengas, añádelo aquí.</button>` : `<button class="link-btn inline" id="pf-addhcp">Añade el hándicap de tu licencia</button> para ver tus dos números.`) : "El segundo número aparece cuando superes tu primer problema."}</p>
+  ${p.idle ? `<p class="pf-line warn">Llevas ${p.idleWeeks} semanas sin practicar y tu swing empieza a notarlo.</p>` : p.idleWeeks === 3 && p.swingHcp !== null ? `<p class="pf-line warn">Llevas tres semanas sin practicar. Tu ${p.swingHcp} empieza a peligrar.</p>` : ""}
+  <button class="pf-action" id="pf-share">Compartir mi ficha</button>
 
-  <div class="pf-three"><div><b>${p.sessions}</b><span>${p.sessions === 1 ? "sesión" : "sesiones"}</span></div><div><b>${p.found}</b><span>${p.found === 1 ? "problema localizado" : "problemas localizados"}</span></div><div><b>${p.overcome}</b><span>${p.overcome === 1 ? "superado" : "superados"}</span></div></div>
+  <div class="pf-cols"><div><small>${p.sessions === 1 ? "Sesión" : "Sesiones"}</small><b>${p.sessions}</b></div><div><small>Localizados</small><b>${p.found}</b></div><div><small>Superados</small><b>${p.overcome}</b></div></div>
 
-  <p class="sum-section">Tu bolsa · ${p.clubs} de 14</p>
-  <div class="bag">${CLUBS.map((c, i) => `<button class="bag-slot${i < p.clubs ? " got" : ""}" data-club="${i}" aria-label="${c.name}${i < p.clubs ? "" : ", por ganar"}">${clubSvg(c)}<span>${i < p.clubs ? c.name : i === p.clubs ? c.name : ""}</span></button>`).join("")}</div>
-  <div class="sum-card"><div class="pf-bar"><i style="width:${p.next ? Math.min(100, Math.round(((p.points - (p.clubs ? CLUBS[p.clubs - 1].at : 0)) / (p.next.at - (p.clubs ? CLUBS[p.clubs - 1].at : 0))) * 100)) : 100}%"></i></div>
-    <p class="sum-note"><b>${p.points} puntos.</b> ${p.next ? nextText(p) : "Tienes la bolsa completa."}</p>
-    <p class="sum-note">Los puntos se ganan practicando y, sobre todo, mejorando. Nunca se pierden.</p></div>
+  <div class="pf-head"><span>Tu bolsa</span><span>${p.clubs} de 14</span></div>
+  <div class="bag">${CLUBS.map((c, i) => `<button class="bag-slot${i < p.clubs ? " got" : ""}" data-club="${i}" aria-label="${c.name}${i < p.clubs ? "" : ", por ganar"}">${clubSvg(c)}<span>${i <= p.clubs ? c.name : ""}</span></button>`).join("")}</div>
+  <div class="pf-bar"><i style="width:${p.next ? Math.min(100, Math.round(((p.points - (p.clubs ? CLUBS[p.clubs - 1].at : 0)) / (p.next.at - (p.clubs ? CLUBS[p.clubs - 1].at : 0))) * 100)) : 100}%"></i></div>
+  <p class="pf-note"><b>${p.points} puntos.</b> ${p.next ? nextText(p) : "Tienes la bolsa completa."} Se ganan practicando y mejorando, y nunca se pierden.</p>
 
-  <p class="sum-section">Tus problemas</p>
-  ${p.faults.length ? `<div class="pf-list">${p.faults.map((f) => `<div class="pf-row ${f.state}" data-fault="${f.k}"><i></i><span><b>${esc(faultName(f.k))}</b><span>${STATE[f.state]}${f.done && f.state === "superado" ? " · " + fecha(f.done) : ""}</span></span></div>`).join("")}</div>` : `<p class="sum-note pad">${p.sessions ? "Todavía no he visto nada que se repita. Con cinco swings o más en una sesión te lo digo." : "Graba tu primera sesión y aquí aparecerá lo que vea."}</p>`}
+  <div class="pf-head"><span>Tus problemas</span></div>
+  ${p.faults.length ? `<div class="pf-list">${p.faults.map((f) => `<div class="pf-row ${f.state}" data-fault="${f.k}"><i></i><b>${esc(faultName(f.k))}</b><span>${STATE[f.state]}${f.done && f.state === "superado" ? " · " + fecha(f.done) : ""}</span></div>`).join("")}</div>` : `<p class="pf-note">${p.sessions ? "Todavía no he visto nada que se repita. Con cinco swings o más en una sesión te lo digo." : "Graba tu primera sesión y aquí aparecerá lo que vea."}</p>`}
 
-  ${mb ? `<p class="sum-section">Tus invitaciones · ${mb.invitations.filter((i) => !i.used).length} por repartir</p>
+  ${mb ? `<div class="pf-head"><span>Tus invitaciones</span><span>${left} por repartir</span></div>
   <div class="inv-grid">${mb.invitations.map((i) => `<button class="inv${i.used ? " used" : ""}" data-inv="${i.code}" ${i.used ? "disabled" : ""}><b>${i.code}</b><span>${i.used ? "Usada" : "Enviar"}</span></button>`).join("")}</div>
-  <p class="sum-note pad">Cada invitación sirve para una persona. Quien entra con la tuya aparece como invitado por el socio n.º ${String(mb.number).padStart(4, "0")}.</p>`
+  <p class="pf-note">Cada una sirve para una persona, que entra como invitada por el socio n.º ${String(mb.number).padStart(4, "0")}.</p>`
   : ""}
 
-  <p class="sum-section">Tus hitos</p>
-  ${p.hitos.length ? `<div class="pf-list">${p.hitos.map((h) => `<div class="pf-row hito"><span><b>${esc(h.text)}</b><span>${fecha(h.date)}</span></span></div>`).join("")}</div>` : `<p class="sum-note pad">Aquí se quedan, con su fecha, los días que recordarás.</p>`}
+  <div class="pf-head"><span>Tus hitos</span></div>
+  ${p.hitos.length ? `<div class="pf-list">${p.hitos.map((h) => `<div class="pf-row hito"><b>${esc(h.text)}</b><span>${fecha(h.date)}</span></div>`).join("")}</div>` : `<p class="pf-note">Aquí se quedan, con su fecha, los días que recordarás.</p>`}
   `;
+  $("pf-share").onclick = share;
   $("pf-edit").onclick = () => edit("s-profile");
   if ($("pf-addhcp")) $("pf-addhcp").onclick = () => findHcp("s-profile");
   document.querySelectorAll("#pf-body .inv:not(.used)").forEach((b) => (b.onclick = () => invite(b.dataset.inv, mb)));
@@ -612,7 +614,7 @@ export async function shareCard() {
   x.textAlign = "right"; x.fillText(`${p.points} PUNTOS`, W - 112, 1242); x.textAlign = "left";
   return c;
 }
-$("pf-share").onclick = async () => {
+async function share() {
   const b = $("pf-share"); b.disabled = true;
   try {
     const c = await shareCard();
