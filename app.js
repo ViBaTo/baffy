@@ -203,8 +203,8 @@ function setCamMode(m) {
   camMode = m; localStorage.setItem("baffy.cam", m);
   document.querySelectorAll("#cam-choice button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cam === m)));
   $("cam-help").textContent = m === "rear"
-    ? "La cámara de atrás abarca más, así que te puedes quedar más cerca. No verás la pantalla: un pitido grave largo es «aléjate», dos graves «acércate», tres «no te veo», uno medio «sube los brazos» y dos agudos «listo»."
-    : "Te ves en la pantalla, en rojo o verde. Abarca menos que la cámara de atrás.";
+    ? "Gran angular: abarca más y puedes quedarte más cerca. No verás la pantalla. Un pitido grave largo es «aléjate», dos graves «acércate», tres «no te veo», uno medio «sube los brazos» y dos agudos «listo»."
+    : "Te ves en la pantalla, en rojo o verde.";
 }
 setCamMode(camMode);
 document.querySelectorAll("#hand-choice button").forEach((b) => (b.onclick = () => setHand(b.dataset.hand)));

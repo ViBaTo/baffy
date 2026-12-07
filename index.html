@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=18">
+<link rel="stylesheet" href="styles.css?v=19">
 <link rel="stylesheet" href="profile.css?v=7">
 <link rel="stylesheet" href="baffy.css?v=3">
 </head>
@@ -30,24 +30,24 @@
   </div>
 </section>
 
-<!-- 2. Altura + colocar -->
+<!-- 2. Altura + colocar: cabe en una pantalla, sin scroll -->
 <section id="s-setup" class="screen">
   <div class="card">
     <p class="over">Antes de empezar</p>
     <h1>Deja el móvil apoyado y aléjate.</h1>
-    <p class="lead">Treinta segundos. Baffy te avisa en grande y con sonidos.</p>
+    <ul class="tips">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg><span>En vertical, apoyado en el cesto o la bolsa</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M12 8v7M9 21l3-6 3 6M8 11h8"/></svg><span>A un par de pasos, de frente a ti</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l5 4V6L7 10H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/></svg><span>Baffy te avisa en grande y con sonidos</span></li>
+    </ul>
     <div class="rows">
-      <div class="row"><span>Posición</span><span>En vertical</span></div>
-      <div class="row"><span>Apoyo</span><span>Cesto o bolsa</span></div>
-      <div class="row"><span>Distancia</span><span>Un par de pasos</span></div>
-      <div class="row"><span>Vista</span><span>De frente a ti</span></div>
-      <div class="row col"><span>Juegas</span>
+      <div class="row"><span>Juegas</span>
         <div class="seg light" id="hand-choice"><button data-hand="right">Diestro</button><button data-hand="left">Zurdo</button></div>
       </div>
-      <div class="row col"><span>Cámara</span>
-        <div class="seg light" id="cam-choice"><button data-cam="front">Delantera</button><button data-cam="rear">Trasera gran angular</button></div>
-        <small id="cam-help"></small>
+      <div class="row"><span>Cámara</span>
+        <div class="seg light" id="cam-choice"><button data-cam="front">Delantera</button><button data-cam="rear">Trasera</button></div>
       </div>
+      <small id="cam-help"></small>
       <label class="row" for="i-height"><span>Tu altura</span><span><input id="i-height" type="number" inputmode="numeric" min="120" max="220" value="175"> cm</span></label>
     </div>
     <p class="coach-topic" id="coach-topic"></p>
@@ -192,7 +192,7 @@
 </section>
 
 <script type="module" src="profile.js?v=7"></script>
-<script type="module" src="app.js?v=18"></script>
+<script type="module" src="app.js?v=19"></script>
 <script type="module" src="baffy.js?v=3"></script>
 </body>
 </html>
