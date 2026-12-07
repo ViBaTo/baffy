@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=5">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 
@@ -85,7 +85,7 @@
     <div class="hint" id="r-hint"></div>
     <div class="btn-row">
       <button class="btn" id="b-again">Otro swing</button>
-      <button class="btn ghost" id="b-end">Terminar</button>
+      <button class="btn ghost" id="b-end">Ver resumen</button>
     </div>
   </div>
 </section>
@@ -93,17 +93,24 @@
 <!-- 5. Resumen de la sesión -->
 <section id="s-summary" class="screen">
   <div class="sum-head">
-    <p class="over">Tu sesión</p>
+    <p class="over" id="sum-over">Tu sesión</p>
     <h1 id="sum-title"></h1>
-    <p class="lead" id="sum-text"></p>
   </div>
+  <div class="sum-card" id="sum-stats"></div>
+  <div class="sum-pair" id="sum-pair"></div>
+  <div class="sum-card" id="sum-drill">
+    <p class="sum-label">Qué practicar ahora</p>
+    <p class="sum-drill-title" id="drill-title"></p>
+    <p class="sum-drill-text" id="drill-text"></p>
+  </div>
+  <p class="sum-section" id="sum-all">Todos los swings</p>
   <div id="sum-list" class="sum-list"></div>
-  <div class="btn-row">
+  <div class="btn-row sticky">
     <button class="btn" id="b-more">Seguir practicando</button>
     <button class="btn ghost" id="b-exit">Salir</button>
   </div>
 </section>
 
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>

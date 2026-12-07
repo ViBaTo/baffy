@@ -1,6 +1,6 @@
 :root{--iv:#F6F3EC;--ink:#1C1F1A;--gr:#1F4D36;--line:#E3DDCF;--mut:#5A5D54;--card:#FFFDF8;--red:#9A3B2E;--serif:Newsreader,Georgia,serif}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--iv);color:var(--ink);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{margin:0;height:100%;background:var(--iv);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 button{font:inherit}
 .screen{display:none;position:fixed;inset:0;flex-direction:column;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 20px);overflow:auto}
 .screen.active{display:flex}
@@ -70,3 +70,26 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:32px;line-height:
 .hint{font-size:13px;line-height:1.45;color:var(--mut);background:#ECE7DB;border-radius:14px;padding:12px 14px}
 .hint:empty{display:none}
 .btn-row{display:flex;gap:10px;margin-top:auto}
+
+#s-summary{overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sum-card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 18px;margin-top:12px}
+.sum-stats{display:flex;gap:18px}
+.sum-stats div{flex:1}
+.sum-stats small{display:block;font-size:12px;font-weight:600;color:var(--mut)}
+.sum-stats .now small{color:var(--gr)}
+.sum-stats b{display:block;font-size:28px;font-weight:600;letter-spacing:-.02em;margin-top:2px}
+.sum-stats .prev b{color:var(--mut)}
+.sum-stats span{font-size:13px;color:var(--mut)}
+.sum-note{margin:10px 0 0;font-size:14px;line-height:1.4;color:var(--mut)}
+.sum-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.sum-pair:empty{display:none}
+.sum-pair button{padding:0;border:0;background:none;text-align:left;color:var(--ink);cursor:pointer;font:inherit}
+.sum-pair img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:16px;background:#D9D2C1}
+.sum-pair small{display:block;font-size:12px;font-weight:600;color:var(--mut);margin:0 2px 6px}
+.sum-pair span{display:block;font-size:14px;margin:6px 2px 0}
+.sum-label{margin:0;font-size:12px;font-weight:600;color:var(--gr)}
+.sum-drill-title{margin:4px 0 0;font-size:17px;font-weight:600}
+.sum-drill-text{margin:6px 0 0;font-size:15px;line-height:1.45;color:var(--ink)}
+.sum-section{margin:22px 4px 0;font-size:13px;font-weight:600;color:var(--mut)}
+.btn-row.sticky{position:sticky;bottom:0;padding:12px 0 4px;background:linear-gradient(to top,var(--iv) 75%,transparent)}
+#s-summary>*{flex-shrink:0}
