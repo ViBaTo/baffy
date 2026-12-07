@@ -100,7 +100,9 @@ function handsApart(lm) {
   return Math.hypot((lm[L_WR].x - lm[R_WR].x) * ar, lm[L_WR].y - lm[R_WR].y) / torsoLen(lm);
 }
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-function grab(w = 360) {
+// Ancho de las imágenes guardadas de cada swing. Más ancho = repetición más nítida, pero más memoria.
+const GW = 480;
+function grab(w = GW) {
   const h = Math.round((video.videoHeight / video.videoWidth) * w) || 640;
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const x = c.getContext("2d"); x.drawImage(video, 0, 0, w, h); // sin espejo: el resultado se ve como te ve un profesor
@@ -299,12 +301,12 @@ function checks(lm, ts) {
   setPill("light", light);
   if (!lm || !vis(lm[NOSE])) {
     setPill("body", false); okSince = 0;
-    return light ? setCam("bad", "person", "No te veo", "Ponte delante del móvil, a unos 2 metros")
+    return light ? setCam("bad", "person", "No te veo", "Ponte delante del móvil, a un par de pasos")
                  : setCam("bad", "sun", "Falta luz", "Ponte de cara a la luz");
   }
-  const head = lm[NOSE], knL = lm[25], knR = lm[26];
-  // Basta con verte de la cabeza a las rodillas: así el móvil puede estar a unos 2 metros.
-  const feet = vis(knL) && vis(knR) && Math.max(knL.y, knR.y) < 0.98 && vis(lm[L_HIP]) && vis(lm[R_HIP]);
+  const head = lm[NOSE], hpL = lm[L_HIP], hpR = lm[R_HIP];
+  // Basta con verte de la cabeza a la cadera (lo que se mide): así puedes quedarte más cerca del móvil.
+  const feet = vis(hpL) && vis(hpR) && Math.max(hpL.y, hpR.y) < 0.92;
   const headIn = head.y > 0.06;
   const bodyH = feet ? bodyHeight(lm, head) : 1;
   const tooFar = feet && headIn && bodyH < 0.38;
@@ -314,8 +316,8 @@ function checks(lm, ts) {
   if (!bodyOk) {
     okSince = 0;
     if (tooFar) return setCam("bad", "down", "Acércate<br>un paso", "Te veo muy pequeño");
-    if (!feet && !headIn) return setCam("bad", "up", "Aléjate<br>un paso", "No te veo ni la cabeza ni las rodillas");
-    if (!feet) return setCam("bad", "up", "Aléjate<br>un paso", "No te veo las rodillas");
+    if (!feet && !headIn) return setCam("bad", "up", "Aléjate<br>un paso", "No te veo ni la cabeza ni la cadera");
+    if (!feet) return setCam("bad", "up", "Aléjate<br>un paso", "No te veo la cadera");
     return setCam("bad", "up", "Aléjate<br>un paso", "No te veo la cabeza");
   }
   if (!light) { okSince = 0; return setCam("bad", "sun", "Falta luz", "Ponte de cara a la luz"); }
@@ -324,7 +326,7 @@ function checks(lm, ts) {
   if (!clubOkAt) {
     const wr = [lm[L_WR], lm[R_WR]].filter(vis);
     const armsUp = wr.length === 2 && wr.every((w) => w.y < head.y);
-    if (armsUp && Math.min(...wr.map((w) => w.y)) > 0.1) { clubOkAt = ts; setPill("club", true); tone(660, 120); }
+    if (armsUp && Math.min(...wr.map((w) => w.y)) > 0.02) { clubOkAt = ts; setPill("club", true); tone(660, 120); }
     else if (armsUp) return setCam("bad", "up", "Aléjate<br>un poco más", "El palo se saldría por arriba");
     else return setCam("bad", "arms", "Sube los brazos", "Como en lo alto del swing, un segundo");
   }
@@ -373,7 +375,7 @@ function track(lm, ts) {
           bodyH: addrBuf.reduce((s, f) => s + f.bodyH, 0) / n,
           ts, head: { x: head.x, y: head.y }, hipX: hip.x, hip: { x: hip.x, y: hip.y }, torso,
           shW: (Math.abs(lm[L_SH].x - lm[R_SH].x) * ((video.videoWidth || 9) / (video.videoHeight || 16))) / torso,
-          img: fresh ? grab(300) : addr.img, imgTs: fresh ? ts : addr.imgTs,
+          img: fresh ? grab(GW) : addr.img, imgTs: fresh ? ts : addr.imgTs,
         };
       }
     } else if (addr && hands.y < sh.y && handsApart(lm) < 0.6 && ts - addr.ts < 3000) {
@@ -381,14 +383,14 @@ function track(lm, ts) {
       setCam("ok", "wait", "Swing", "");
     } else {
       // Las manos ya se mueven pero aún no es swing: guardamos estas imágenes para enseñar la subida desde el principio.
-      if (addr && ts - addr.ts < 3000) { pre.push({ ts, head, img: grab(300) }); if (pre.length > 20) pre.shift(); }
+      if (addr && ts - addr.ts < 3000) { pre.push({ ts, head, img: grab(GW) }); if (pre.length > 12) pre.shift(); }
       return;
     }
     if (!inSwing) return;
   }
 
   // Dentro del swing: guardamos cada imagen con sus medidas.
-  const f = { ts, head, handsY: hands ? hands.y : null, handsX: hands ? hands.x : null, hipX: hip.x, hipY: hip.y, torso, img: frames.length < 90 ? grab(300) : null };
+  const f = { ts, head, handsY: hands ? hands.y : null, handsX: hands ? hands.x : null, hipX: hip.x, hipY: hip.y, torso, img: frames.length < 50 ? grab(GW) : null };
   frames.push(f);
   if (hands) maxApart = Math.max(maxApart, handsApart(lm));
 
@@ -499,17 +501,17 @@ function saveSwing(topF, impF) {
     if (!m.frame.img) return "";
     const c = document.createElement("canvas"); c.width = m.frame.img.width; c.height = m.frame.img.height;
     const x = c.getContext("2d"); x.drawImage(m.frame.img, 0, 0); paint(x, c.width, c.height, m, 1, true);
-    return c.toDataURL("image/jpeg", 0.7);
+    return c.toDataURL("image/jpeg", 0.85);
   };
   const stills = {}; Object.keys(FAULTS).forEach((k) => { if (flags[k]) stills[k] = still(M[k]); });
 
   // Vídeo corto para enseñarlo "como un profesor": de la colocación al momento del fallo.
   const m = M[kind], target = m.frame;
   let seq = [...pre, ...frames].filter((f) => f.img && f.ts <= target.ts);
-  if (seq.length > 28) { const k = seq.length / 28; seq = Array.from({ length: 28 }, (_, i) => seq[Math.min(seq.length - 1, Math.round((i + 1) * k) - 1)]); }
+  if (seq.length > 40) { const k = seq.length / 40; seq = Array.from({ length: 40 }, (_, i) => seq[Math.min(seq.length - 1, Math.round((i + 1) * k) - 1)]); }
   const clip = addr.img && seq.length ? {
-    addrSrc: addr.img.toDataURL("image/jpeg", 0.7),
-    frames: seq.map((f) => ({ src: f.img.toDataURL("image/jpeg", 0.6), ts: f.ts })),
+    addrSrc: addr.img.toDataURL("image/jpeg", 0.85),
+    frames: seq.map((f) => ({ src: f.img.toDataURL("image/jpeg", 0.82), ts: f.ts })),
     axis: m.axis, line: m.line, off: m.off, end: m.end, cm: m.cm, label: LABEL[kind](m), gap: kind !== "ok",
   } : null;
 
