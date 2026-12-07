@@ -1,16 +1,25 @@
-/* Barra de pestañas de abajo. Referencia: Blinkist iOS en Mobbin (barra flotante con cuatro pestañas, la elegida en una píldora). */
+/* Barra de pestañas de abajo. Referencia: Blinkist iOS en Mobbin (barra flotante de vidrio con cuatro pestañas, la elegida en una píldora). */
 :root{--tabs-h:60px;--tabs-gap:max(env(safe-area-inset-bottom),10px)}
-.tabs{position:fixed;left:12px;right:12px;bottom:var(--tabs-gap);z-index:8;display:none;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;height:var(--tabs-h);
-  background:rgba(255,253,248,.94);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);
-  border:1px solid var(--line);border-radius:30px;box-shadow:0 6px 24px rgba(28,31,26,.10)}
+.tabs{position:fixed;left:12px;right:12px;bottom:var(--tabs-gap);z-index:8;display:none;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;height:var(--tabs-h);border-radius:30px;
+  /* vidrio: casi transparente, desenfoca lo que pasa por detrás y un filo de luz arriba */
+  background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.38));
+  -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+  border:1px solid rgba(255,255,255,.7);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 -1px 0 rgba(28,31,26,.04),0 8px 28px rgba(28,31,26,.12),0 1px 3px rgba(28,31,26,.06)}
 body.tabs-on .tabs{display:grid}
-.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:26px;background:none;color:var(--mut);
+.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:26px;background:none;color:#4A4D45;
   font-size:11px;font-weight:500;letter-spacing:.01em;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .18s,color .18s}
 .tabs svg{width:22px;height:22px}
 .tabs svg .fill{fill:none;transition:fill .18s}
-.tabs button[aria-current="page"]{background:#E4EAE2;color:var(--gr);font-weight:600}
+.tabs button[aria-current="page"]{background:rgba(31,77,54,.12);color:var(--gr);font-weight:600;box-shadow:inset 0 0 0 1px rgba(255,255,255,.55)}
 .tabs button[aria-current="page"] svg .fill{fill:currentColor}
-.tabs button:active{background:#EDEAE1}
+.tabs button:active{background:rgba(28,31,26,.06)}
+/* en la portada (fondo verde oscuro) el vidrio es oscuro y la letra blanca */
+.tabs.on-dark{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.07));border-color:rgba(255,255,255,.22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 8px 28px rgba(0,0,0,.22)}
+.tabs.on-dark button{color:rgba(255,255,255,.72)}
+.tabs.on-dark button[aria-current="page"]{background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.tabs{background:rgba(255,253,248,.96)}.tabs.on-dark{background:rgba(44,58,48,.96)}}
 /* las pantallas dejan sitio a la barra */
 body.tabs-on .screen.active{padding-bottom:calc(var(--tabs-gap) + var(--tabs-h) + 16px)}
 body.tabs-on #s-intro.active{padding-bottom:0}

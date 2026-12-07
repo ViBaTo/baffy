@@ -36,6 +36,7 @@ function sync() {
   const s = active(), k = s && SCREENS[s.id];
   const locked = !!document.querySelector("#s-intro.locked"); // sin invitación no se ve la barra
   document.body.classList.toggle("tabs-on", !!k && !locked);
+  nav.classList.toggle("on-dark", !!(s && s.classList.contains("dark")));
   const drawer = $("ask-drawer"), sheet = $("ask-sheet");
   document.body.classList.toggle("tabs-cover", k === "baffy" && ((drawer && drawer.classList.contains("open")) || (sheet && !sheet.hidden)));
   nav.querySelectorAll("button").forEach((b) => (b.dataset.tab === k ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
