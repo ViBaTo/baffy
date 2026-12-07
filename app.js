@@ -26,7 +26,10 @@ let landmarker = null, stream = null, running = false, lastTs = -1;
 let audio = null, heightCm = 175, swingCount = 0, showPoints = false;
 // Cámara: "front" (pantalla hacia ti, imagen en espejo) o "rear" (trasera en gran angular, solo sonidos).
 let camMode = localStorage.getItem("baffy.cam") === "rear" ? "rear" : "front", mirror = true, camInfo = "";
-const mx = (x) => (mirror ? 1 - x : x);
+const mx = (x) => x; // las imágenes guardadas ya no van en espejo (solo la vista previa de la cámara delantera)
+let hand = localStorage.getItem("baffy.hand") === "left" ? "left" : "right";
+// Los textos hablan de pie derecho e izquierdo pensando en un diestro: para un zurdo se cambian.
+const lr = (t) => (hand === "left" ? t.replace(/derecho|izquierdo/g, (w) => (w === "derecho" ? "izquierdo" : "derecho")) : t);
 
 // ---------- utilidades ----------
 let replayToken = 0;
@@ -100,7 +103,7 @@ const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 function grab(w = 360) {
   const h = Math.round((video.videoHeight / video.videoWidth) * w) || 640;
   const c = document.createElement("canvas"); c.width = w; c.height = h;
-  const x = c.getContext("2d"); if (mirror) { x.translate(w, 0); x.scale(-1, 1); } x.drawImage(video, 0, 0, w, h);
+  const x = c.getContext("2d"); x.drawImage(video, 0, 0, w, h); // sin espejo: el resultado se ve como te ve un profesor
   return c;
 }
 
@@ -189,6 +192,12 @@ function setCamMode(m) {
     : "Te ves en la pantalla, en rojo o verde. Abarca menos que la cámara de atrás.";
 }
 setCamMode(camMode);
+document.querySelectorAll("#hand-choice button").forEach((b) => (b.onclick = () => setHand(b.dataset.hand)));
+function setHand(h) {
+  hand = h; localStorage.setItem("baffy.hand", h);
+  document.querySelectorAll("#hand-choice button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hand === h)));
+}
+setHand(hand);
 
 $("b-stop").onclick = stopAll;
 $("b-results").onclick = () => { if (swings.length) openSummary(); };
@@ -457,6 +466,7 @@ function saveSwing(topF, impF) {
   const ar = (video.videoWidth || 9) / (video.videoHeight || 16);
   const faceOn = addr.shW > FACE_ON;
   const dir = -Math.sign(topF.handsX - topF.hipX) || 1;
+  if (faceOn && dir !== (hand === "right" ? 1 : -1) && !/espejo/.test(camInfo)) camInfo += " · la imagen llega en espejo";
   const toTarget = (f) => (((f.hipX - addr.hipX) * ar) / addr.torso) * dir; // en troncos; positivo = hacia el objetivo
   const hipCm = (v) => Math.round(v * 0.29 * heightCm);
   const swayV = faceOn ? toTarget(topF) : 0, hangV = faceOn ? toTarget(impF) : 1;
@@ -466,8 +476,8 @@ function saveSwing(topF, impF) {
   // Una sola idea por swing: la primera por prioridad.
   const kind = Object.keys(FAULTS).find((k) => flags[k]) || "ok";
   const F = FAULTS[kind];
-  const title = F ? F.title + "." : "Cabeza quieta.";
-  const text = F ? F.image : "Mantienes la altura mientras subes el palo y no te levantas antes del golpe. Eso es lo que buscamos.";
+  const title = F ? lr(F.title) + "." : "Cabeza quieta.";
+  const text = F ? lr(F.image) : "Mantienes la altura mientras subes el palo y no te levantas antes del golpe. Eso es lo que buscamos.";
   const ball = F ? F.ball : "";
   const short = { up: `Subes ${fmt(up)}`, down: `Bajas ${fmt(riseTop)}`, sway: `Te vas atrás ${vals.sway} cm`, hang: "Te quedas atrás", ok: "Cabeza quieta" }[kind];
   const fps = Math.round(fpsAvg);
@@ -514,7 +524,7 @@ function saveSwing(topF, impF) {
     isBest = !!old;
     best[view] = { id, score, date: Date.now(), stills: { "y-top": still(headM(topF, riseTop)), "y-imp": still(headM(impF, riseImp)),
       ...(faceOn ? { "x-top": still(hipM(topF, vals.sway)), "x-imp": still(hipM(impF, vals.hang)) } : {}) } };
-    try { localStorage.setItem("baffy.best", JSON.stringify(best)); } catch {}
+    try { localStorage.setItem("baffy.best2", JSON.stringify(best)); } catch {}
   }
 
   const sw = {
@@ -527,7 +537,7 @@ function saveSwing(topF, impF) {
   if (mode === "uno") { running = false; tone(784, 160); showDetail(sw); }
   else { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Listo.<br>Haz tu swing", `Swing ${sw.n} guardado`); }
 }
-function loadBest() { try { return JSON.parse(localStorage.getItem("baffy.best") || "{}"); } catch { return {}; } }
+function loadBest() { try { return JSON.parse(localStorage.getItem("baffy.best2") || "{}"); } catch { return {}; } }
 
 // Pinta la línea de referencia (a = cuánto de ella, de 0 a 1) y, si gap, la marca del hueco con su medida.
 // axis "y": línea horizontal sobre la cabeza. axis "x": línea vertical en la cadera. La imagen está espejada.
@@ -671,7 +681,7 @@ function renderSummary() {
   if (!n) { title = "Todavía no hay swings."; lead = ""; }
   else if (straight) { title = "La bola sale recta. No cambies nada."; lead = top ? `He visto que ${F.seen.toLowerCase()} en ${top.count} de ${n} swings, pero si la bola va recta, hoy no hace falta cambiarlo.` : "Sigue con el mismo swing."; }
   else if (!st.enough) { title = "Aún es pronto para decirte algo."; lead = `Con ${n} ${n === 1 ? "swing" : "swings"} no sé qué se repite. Haz al menos ${MIN_SWINGS} y te digo una sola cosa.`; }
-  else if (top) { title = F.title + "."; lead = `${F.seen} en ${top.count} de ${n} swings. ${F.ball}`; }
+  else if (top) { title = lr(F.title) + "."; lead = `${F.seen} en ${top.count} de ${n} swings. ${F.ball}`; }
   else { title = "Cabeza quieta."; lead = "No veo nada que se repita en la altura de tu cabeza. Sigue así."; }
   $("sum-title").textContent = title; $("sum-lead").textContent = lead;
 
@@ -691,7 +701,7 @@ function renderSummary() {
   if (showSeen) localStorage.setItem("baffy.focus", JSON.stringify(chosen));
   $("sum-drills").innerHTML = showSeen ? st.seen.filter((f) => chosen.includes(f.k)).map((f) => {
     const X = FAULTS[f.k];
-    return `<div class="sum-card"><p class="sum-label">Qué practicar ahora</p><p class="sum-drill-title">${X.title}</p><p class="sum-drill-text">${X.image}</p><p class="sum-drill-text">${X.drill}</p></div>`;
+    return `<div class="sum-card"><p class="sum-label">Qué practicar ahora</p><p class="sum-drill-title">${lr(X.title)}</p><p class="sum-drill-text">${lr(X.image)}</p><p class="sum-drill-text">${lr(X.drill)}</p></div>`;
   }).join("") : "";
 
   // Hoy frente a la vez anterior.
@@ -763,7 +773,7 @@ function openSheet() {
     return `<div class="sheet-item">${worst.stills[f.k] ? `<img alt="" src="${worst.stills[f.k]}">` : ""}<div><b>${X.seen}</b><i>${X.tech}</i><span>En ${f.count} de ${n} swings. ${unit[f.k](avg)}.</span><span>Imagen: swing ${worst.n}.</span></div></div>`;
   }).join("");
   const balls = ballLog.length ? ballLog.map((b, i) => `<li>Bloque ${i + 1} (${b.to - b.from} swings): ${b.k ? BALL_TEXT[b.k] : "sin bola"}.</li>`).join("") : "<li>Sin respuesta.</li>";
-  const drills = st.seen.filter((f) => (chosen || []).includes(f.k)).map((f) => `<li><b>${FAULTS[f.k].title}.</b> ${FAULTS[f.k].drill}</li>`).join("");
+  const drills = st.seen.filter((f) => (chosen || []).includes(f.k)).map((f) => `<li><b>${lr(FAULTS[f.k].title)}.</b> ${lr(FAULTS[f.k].drill)}</li>`).join("");
   $("sheet-body").innerHTML = `
     <div class="sum-head"><p class="over">Hoja para la clase</p><h1>Sesión del ${date}</h1>
     <p class="lead">${n} ${n === 1 ? "swing" : "swings"} · vista ${front ? "de frente" : "de lado"}</p></div>
