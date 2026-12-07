@@ -1,0 +1,14 @@
+{
+  "appId": "io.vibato.baffy",
+  "appName": "Baffy",
+  "webDir": "www",
+  "backgroundColor": "#F6F3EC",
+  "server": {
+    "url": "https://vibato.github.io/baffy/",
+    "allowNavigation": ["vibato.github.io"]
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#F6F3EC"
+  }
+}

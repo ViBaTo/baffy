@@ -1,0 +1,17 @@
+{
+  "name": "baffy-nativo",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Envoltorio nativo de iPhone para Baffy (Capacitor). Carga la web publicada.",
+  "scripts": {
+    "sync": "cap sync ios",
+    "abrir": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/ios": "^9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}
