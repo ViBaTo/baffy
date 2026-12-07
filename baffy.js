@@ -1,10 +1,11 @@
 // Baffy · "Pregúntale a Baffy": la conversación con tu profesor, tu semana, tu mes y a dónde puedes llegar.
 // La pantalla vive aquí; las respuestas vienen del servidor (supabase/functions/baffy-chat).
 
-// Dirección del servidor y su clave pública. Vacío = Baffy aún no está conectado.
+// Dirección del servidor.
 // Para probar sin publicar: localStorage.setItem("baffy.api", "http://localhost:8787")
-const API = localStorage.getItem("baffy.api") || "";
-const API_KEY = "";
+const API = localStorage.getItem("baffy.api") || "https://rfkyarjmkncjcplbtiyi.supabase.co/functions/v1/baffy-chat";
+// Clave pública del proyecto de Supabase de Baffy (está pensada para ir en la app; la de Anthropic vive solo en el servidor).
+const API_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJma3lhcmpta25jamNwbGJ0aXlpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NTY4NzMsImV4cCI6MjExMjIzMjg3M30.Y45XGL6b38nRM5x3TO2fYJED9_mc9pHOb53G_OCbNWk";
 
 const $ = (id) => document.getElementById(id);
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
