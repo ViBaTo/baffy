@@ -1,0 +1,62 @@
+// Baffy · socios e invitaciones.
+// El móvil guarda un secreto (token) que hace de llave de su ficha. Aquí solo se guarda su huella (sha-256).
+// Acciones: join (alta con invitación), me (mi ficha y mis invitaciones), sync (guardar perfil y progreso).
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const sha = async (s: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+const hcp = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === "" || !Number.isFinite(n) ? null : Math.min(54, Math.max(-5, n)); };
+const day = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === "" || !Number.isInteger(n) || n < 0 || n > 6 ? null : n; };
+
+async function member(token: unknown) {
+  if (typeof token !== "string" || token.length < 32) return null;
+  const { data } = await db.from("members").select("id, number, name, club, hcp, coach_hcp, class_day, created_at").eq("token_hash", await sha(token)).maybeSingle();
+  return data;
+}
+async function card(m: { id: string; number: number; created_at: string }) {
+  const { data: inv } = await db.from("invitations").select("code, used_at").eq("owner", m.id).order("created_at");
+  return { number: m.number, founder: m.number <= 1000, since: m.created_at, invitations: (inv ?? []).map((i) => ({ code: i.code, used: !!i.used_at })) };
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "METHOD" }, 405);
+  let b: Record<string, unknown>;
+  try { b = await req.json(); } catch { return json({ error: "BODY" }, 400); }
+  const p = (b.profile ?? {}) as Record<string, unknown>;
+
+  if (b.action === "join") {
+    const code = text(b.code, 12).toUpperCase();
+    if (!code) return json({ error: "INV_NOT_FOUND" }, 400);
+    const token = hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+    const { data, error } = await db.rpc("baffy_join", { p_code: code, p_hash: await sha(token), p_name: text(p.name, 80), p_club: text(p.club, 80), p_hcp: hcp(p.hcp), p_coach: hcp(p.coachHcp), p_day: day(p.classDay) });
+    if (error) {
+      const known = ["INV_NOT_FOUND", "INV_USED"].find((k) => error.message.includes(k));
+      return json({ error: known ?? "SERVER" }, known ? 400 : 500);
+    }
+    const row = data[0];
+    return json({ token, ...(await card({ id: row.member_id, number: row.member_number, created_at: new Date().toISOString() })) });
+  }
+
+  const m = await member(b.token);
+  if (!m) return json({ error: "NO_MEMBER" }, 401);
+
+  if (b.action === "sync") {
+    const progress = b.progress && typeof b.progress === "object" && JSON.stringify(b.progress).length < 20000 ? b.progress : undefined;
+    const { error } = await db.from("members").update({ name: text(p.name, 80), club: text(p.club, 80), hcp: hcp(p.hcp), coach_hcp: hcp(p.coachHcp), class_day: day(p.classDay), ...(progress ? { progress } : {}), updated_at: new Date().toISOString() }).eq("id", m.id);
+    if (error) return json({ error: "SERVER" }, 500);
+    return json(await card(m));
+  }
+  if (b.action === "me") return json(await card(m));
+  return json({ error: "ACTION" }, 400);
+});

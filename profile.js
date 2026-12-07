@@ -8,6 +8,9 @@
 //   baffy.progress resumen calculado (puntos, palos, hándicap de swing, estado de cada problema, hitos)
 //   baffy.clubs    cuántos palos se han celebrado ya
 //   baffy.inv      código de invitación con el que se abrió la app (?inv=CODIGO)
+//   baffy.member   { token, number, founder, invitations:[{code, used}] }  la llave de tu ficha en el servidor
+//
+// Servidor (Supabase, función baffy-member): solo socios e invitaciones. El análisis sigue en el móvil.
 
 const $ = (id) => document.getElementById(id);
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
@@ -16,6 +19,25 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 
 const inv = new URLSearchParams(location.search).get("inv");
 if (inv) localStorage.setItem("baffy.inv", inv.slice(0, 40));
+
+// ---------- socios e invitaciones (servidor) ----------
+const MEMBER_API = localStorage.getItem("baffy.memberApi") || "https://rfkyarjmkncjcplbtiyi.supabase.co/functions/v1/baffy-member";
+const PUBLIC_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJma3lhcmpta25jamNwbGJ0aXlpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NTY4NzMsImV4cCI6MjExMjIzMjg3M30.Y45XGL6b38nRM5x3TO2fYJED9_mc9pHOb53G_OCbNWk"; // clave pública (anon) del proyecto, la misma que usa baffy.js: está pensada para ir en la app
+async function api(body) {
+  const r = await fetch(MEMBER_API, { method: "POST", headers: { "content-type": "application/json", apikey: PUBLIC_KEY, Authorization: `Bearer ${PUBLIC_KEY}` }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "SERVER");
+  return j;
+}
+const member = () => read("baffy.member", null);
+const socio = (m) => (m ? `${m.founder ? "Socio fundador" : "Socio"} n.º ${String(m.number).padStart(4, "0")}` : "");
+let syncing = null;
+// Guarda la ficha y el progreso en el servidor y trae el estado de las invitaciones. Sin red no pasa nada: se queda en el móvil.
+function sync(action = "sync") {
+  const m = member(); if (!m) return Promise.resolve(null);
+  return (syncing ||= api({ action, token: m.token, profile: read("baffy.profile", {}), progress: read("baffy.progress", {}) })
+    .then((c) => { const n = { ...m, ...c }; write("baffy.member", n); return n; }).catch(() => null).finally(() => { syncing = null; }));
+}
 
 // ---------- reglas (BORRADOR: cifras por ajustar con Vicente) ----------
 export const RULES = {
@@ -227,6 +249,7 @@ export function record(s) {
   if (done) saved.then(() => offerBeforeAfter(done.k, $("sum-progress")));
   const shown = read("baffy.clubs", 0);
   if (p.clubs > shown) { write("baffy.clubs", p.clubs); ceremony(CLUBS[p.clubs - 1], p.clubs); }
+  sync();
   return p;
 }
 
@@ -248,7 +271,9 @@ document.body.insertAdjacentHTML("beforeend", `
     <label>Tu club<input id="pf-club" placeholder="Si tienes"></label>
     <label>Hándicap de tu licencia<input id="pf-hcp" inputmode="decimal" placeholder="Por ejemplo, 36"><small>Si no lo sabes, <a href="https://rfegolf.es/consulta-handicap" target="_blank" rel="noopener">míralo en la federación</a> con tu nombre. Sin licencia, déjalo vacío.</small></label>
     <label>¿Tu profesor te ha dicho otro?<input id="pf-coach" inputmode="decimal" placeholder="Por ejemplo, 28"><small>Muchos principiantes juegan mejor de lo que dice su licencia. Si no tienes profesor, déjalo vacío.</small></label>
+    <label id="pf-inv-l">Código de invitación<input id="pf-inv" autocapitalize="characters" autocomplete="off" placeholder="Seis letras y números"><small>Con invitación entras como socio: tu número y diez invitaciones para repartir. Sin ella puedes usar Baffy igual.</small></label>
     <label>Día de clase<select id="pf-day"><option value="">No tengo clase fija</option><option value="1">Lunes</option><option value="2">Martes</option><option value="3">Miércoles</option><option value="4">Jueves</option><option value="5">Viernes</option><option value="6">Sábado</option><option value="0">Domingo</option></select></label>
+    <p class="note" id="pf-msg"></p>
   </div>
   <div class="btn-row sticky"><button class="btn" id="pf-save">Guardar</button><button class="btn ghost" id="pf-cancel">Ahora no</button></div>
 </section>
@@ -280,11 +305,11 @@ export function open(from) {
   if (from) backTo = from;
   const pr = read("baffy.profile", null), p = snapshot(compute());
   if (!pr && !p.sessions) return edit(backTo);
-  const name = (pr && pr.name) || "Tu nombre", hcp = pr ? num(pr.hcp) : null;
+  const name = (pr && pr.name) || "Tu nombre", hcp = pr ? num(pr.hcp) : null, mb = member();
   const two = hcp !== null && p.swingHcp !== null;
   $("pf-body").innerHTML = `
   <div class="ficha">
-    <div class="ficha-top"><span>Baffy</span><span>Ficha de socio</span></div>
+    <div class="ficha-top"><span>Baffy</span><span>${mb ? socio(mb) : "Ficha de socio"}</span></div>
     <h1>${esc(name)}</h1>
     <p class="ficha-club">${esc((pr && pr.club) || "Sin club todavía")}</p>
     <div class="ficha-hcp">
@@ -307,10 +332,19 @@ export function open(from) {
   <p class="sum-section">Tus problemas</p>
   ${p.faults.length ? `<div class="pf-list">${p.faults.map((f) => `<div class="pf-row ${f.state}" data-fault="${f.k}"><i></i><span><b>${esc(faultName(f.k))}</b><span>${STATE[f.state]}${f.done && f.state === "superado" ? " · " + fecha(f.done) : ""}</span></span></div>`).join("")}</div>` : `<p class="sum-note pad">${p.sessions ? "Todavía no he visto nada que se repita. Con cinco swings o más en una sesión te lo digo." : "Graba tu primera sesión y aquí aparecerá lo que vea."}</p>`}
 
+  ${mb ? `<p class="sum-section">Tus invitaciones · ${mb.invitations.filter((i) => !i.used).length} por repartir</p>
+  <div class="inv-grid">${mb.invitations.map((i) => `<button class="inv${i.used ? " used" : ""}" data-inv="${i.code}" ${i.used ? "disabled" : ""}><b>${i.code}</b><span>${i.used ? "Usada" : "Enviar"}</span></button>`).join("")}</div>
+  <p class="sum-note pad">Cada invitación sirve para una persona. Quien entra con la tuya aparece como invitado por el socio n.º ${String(mb.number).padStart(4, "0")}.</p>`
+  : `<div class="sum-card"><p class="sum-drill-title">¿Tienes invitación?</p><p class="sum-note">Con ella entras como socio: tu número y diez invitaciones para repartir.</p><button class="btn small" id="pf-join">Poner mi código</button></div>`}
+
   <p class="sum-section">Tus hitos</p>
   ${p.hitos.length ? `<div class="pf-list">${p.hitos.map((h) => `<div class="pf-row hito"><span><b>${esc(h.text)}</b><span>${fecha(h.date)}</span></span></div>`).join("")}</div>` : `<p class="sum-note pad">Aquí se quedan, con su fecha, los días que recordarás.</p>`}
   `;
   $("pf-edit").onclick = () => edit("s-profile");
+  if ($("pf-join")) $("pf-join").onclick = () => edit("s-profile");
+  document.querySelectorAll("#pf-body .inv:not(.used)").forEach((b) => (b.onclick = () => invite(b.dataset.inv, mb)));
+  // Trae del servidor qué invitaciones se han usado ya; si cambia algo, se vuelve a pintar.
+  if (mb && !open.fresh) sync("me").then((n) => { if (n && JSON.stringify(n.invitations) !== JSON.stringify(mb.invitations) && $("s-profile").classList.contains("active")) { open.fresh = true; open(); open.fresh = false; } });
   p.faults.filter((f) => f.state === "superado").forEach((f) => offerBeforeAfter(f.k, document.querySelector(`#pf-body .pf-row[data-fault="${f.k}"]`), true));
   document.querySelectorAll("#pf-body .bag-slot.got").forEach((b) => (b.onclick = () => ceremony(CLUBS[+b.dataset.club], +b.dataset.club + 1, true)));
   show("s-profile");
@@ -320,17 +354,40 @@ const fmtH = (h) => (Number.isInteger(h) ? String(h) : h.toFixed(1).replace(".",
 function edit(from) {
   const pr = read("baffy.profile", {});
   $("pf-name").value = pr.name || ""; $("pf-club").value = pr.club || ""; $("pf-hcp").value = pr.hcp ?? ""; $("pf-coach").value = pr.coachHcp ?? ""; $("pf-day").value = pr.classDay ?? "";
+  const mb = member();
+  $("pf-inv-l").hidden = !!mb; $("pf-inv").value = mb ? "" : localStorage.getItem("baffy.inv") || ""; $("pf-msg").textContent = "";
   $("pf-cancel").onclick = () => (from === "s-profile" ? open() : show(from));
-  $("pf-save").onclick = () => {
+  $("pf-save").onclick = async () => {
     const h = num($("pf-hcp").value), c = num($("pf-coach").value);
     write("baffy.profile", { ...pr, name: $("pf-name").value.trim(), club: $("pf-club").value.trim(), hcp: h === null ? null : Math.min(54, Math.max(-5, h)), coachHcp: c === null ? null : Math.min(54, Math.max(-5, c)),
       classDay: $("pf-day").value === "" ? null : +$("pf-day").value, since: pr.since || (read("baffy.log", [])[0] || {}).date || Date.now() });
     if (from !== "s-profile") backTo = from;
+    const code = $("pf-inv").value.trim().toUpperCase();
+    if (!mb && code) {
+      const b = $("pf-save"); b.disabled = true; $("pf-msg").textContent = "";
+      try {
+        const c = await api({ action: "join", code, profile: read("baffy.profile", {}) });
+        write("baffy.member", c); localStorage.removeItem("baffy.inv");
+      } catch (e) {
+        b.disabled = false;
+        $("pf-msg").textContent = e.message === "INV_USED" ? "Esa invitación ya la ha usado otra persona. Pide otra a quien te invitó." : e.message === "INV_NOT_FOUND" ? "No encuentro esa invitación. Revisa el código." : "No he podido conectar. Tu ficha está guardada en el móvil. Prueba otra vez en un rato.";
+        return;
+      }
+      b.disabled = false;
+    } else sync();
     open();
   };
   show("s-profile-edit");
 }
 $("pf-back").onclick = () => show(backTo);
+async function invite(code, mb) {
+  const url = `${location.origin}${location.pathname}?inv=${code}`;
+  const text = `Te invito a Baffy, mi profesor de golf para los días que practico solo. Se entra con invitación y esta es la tuya: ${code}`;
+  try {
+    if (navigator.share) await navigator.share({ text, url });
+    else { await navigator.clipboard.writeText(`${text} ${url}`); const b = document.querySelector(`.inv[data-inv="${code}"] span`); if (b) b.textContent = "Copiada"; }
+  } catch {}
+}
 
 // ---------- la ceremonia del palo ----------
 export function ceremony(c, n, again) {
@@ -428,7 +485,7 @@ export async function shareCard() {
   x.strokeStyle = INK; x.lineWidth = 3; x.strokeRect(48, 48, W - 96, H - 96); x.lineWidth = 1; x.strokeRect(62, 62, W - 124, H - 124);
   x.fillStyle = INK; x.textBaseline = "alphabetic";
   x.font = serif(54, 500); x.fillText("Baffy", 112, 168);
-  x.font = sans(24, 600); x.fillStyle = MUT; x.textAlign = "right"; x.fillText("FICHA DE SOCIO", W - 112, 162); x.textAlign = "left";
+  x.font = sans(24, 600); x.fillStyle = MUT; x.textAlign = "right"; x.fillText((socio(member()) || "Ficha de socio").toUpperCase(), W - 112, 162); x.textAlign = "left";
   x.strokeStyle = "#CFC7B4"; x.beginPath(); x.moveTo(112, 204); x.lineTo(W - 112, 204); x.stroke();
   // la frase
   const two = hcp !== null && p.swingHcp !== null && hcp - p.swingHcp >= 1;
