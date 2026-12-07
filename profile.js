@@ -583,47 +583,102 @@ async function svgImage(svg, w, h) {
   await img.decode().catch(() => {});
   return img;
 }
-export async function shareCard() {
-  const pr = read("baffy.profile", {}), p = compute(), hcp = num(pr.hcp);
+// La ficha para compartir: cuatro diseños de 1080 x 1350. shareCard(estilo) devuelve el lienzo.
+export const CARD_STYLES = [["clasica", "Clásica"], ["numeros", "Dos números"], ["bolsa", "La bolsa"], ["carne", "Carné de socio"]];
+export async function shareCard(style = "clasica") {
+  const pr = read("baffy.profile", {}), p = compute(), hcp = num(pr.hcp), mb = member();
   const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
-  const x = c.getContext("2d"), INK = "#1C1F1A", GR = "#1F4D36", MUT = "#5A5D54";
+  const x = c.getContext("2d"), INK = "#1C1F1A", GR = "#1F4D36", MUT = "#5A5D54", IV = "#F6F3EC", LINE = "#CFC7B4";
   try { await document.fonts.load('400 96px Newsreader'); await document.fonts.load('500 40px Newsreader'); } catch {}
   const serif = (px, w = 400) => `${w} ${px}px Newsreader, Georgia, serif`, sans = (px, w = 500) => `${w} ${px}px -apple-system, "Helvetica Neue", Arial, sans-serif`;
-  x.fillStyle = "#F6F3EC"; x.fillRect(0, 0, W, H);
-  x.strokeStyle = INK; x.lineWidth = 3; x.strokeRect(48, 48, W - 96, H - 96); x.lineWidth = 1; x.strokeRect(62, 62, W - 124, H - 124);
-  x.fillStyle = INK; x.textBaseline = "alphabetic";
-  x.font = serif(54, 500); x.fillText("Baffy", 112, 168);
-  x.font = sans(24, 600); x.fillStyle = MUT; x.textAlign = "right"; x.fillText((socio(member()) || "Ficha de socio").toUpperCase(), W - 112, 162); x.textAlign = "left";
-  x.strokeStyle = "#CFC7B4"; x.beginPath(); x.moveTo(112, 204); x.lineTo(W - 112, 204); x.stroke();
-  // la frase
+  const text = (t, px, py, font, col, align = "left") => { x.font = font; x.fillStyle = col; x.textAlign = align; x.fillText(t, px, py); x.textAlign = "left"; };
+  const rule = (y, col = LINE, x0 = 112, x1 = W - 112) => { x.strokeStyle = col; x.lineWidth = 1; x.beginPath(); x.moveTo(x0, y); x.lineTo(x1, y); x.stroke(); };
+  const who = fullName(pr) || "Socio de Baffy", tag = (socio(mb) || "Ficha de socio").toUpperCase(), sub = pr.club || `Con Baffy desde ${mes(p.since)}`;
   const two = hcp !== null && p.swingHcp !== null && hcp - p.swingHcp >= 1;
-  const lines = two ? [["Mi licencia", INK], [`dice ${fmtH(hcp)}.`, INK], ["Mi swing", GR], [`dice ${p.swingHcp}.`, GR]]
-    : [[`${p.sessions} ${p.sessions === 1 ? "sesión" : "sesiones"}.`, INK], [`${p.found} ${p.found === 1 ? "problema" : "problemas"}`, INK], [p.found === 1 ? "localizado." : "localizados.", INK], [`${p.overcome} ${p.overcome === 1 ? "superado." : "superados."}`, GR]];
-  x.font = serif(132); let y = 400;
-  for (const [t, col] of lines) { x.fillStyle = col; x.fillText(t, 108, y); y += 142; }
-  // nombre y club
-  x.fillStyle = INK; x.font = serif(52, 500); x.fillText(fullName(pr) || "Socio de Baffy", 112, 986);
-  x.fillStyle = MUT; x.font = sans(28); x.fillText(pr.club || `Con Baffy desde ${mes(p.since)}`, 112, 1036);
-  // la bolsa
-  const cw = 58, gap = (W - 224 - cw * 14) / 13;
-  for (let i = 0; i < 14; i++) {
-    const img = await svgImage(clubSvg(CLUBS[i], { ink: i < p.clubs ? INK : "#CFC7B4" }), 120, 200);
-    try { x.drawImage(img, 112 + i * (cw + gap), 1090, cw, cw * (200 / 120)); } catch {}
+  const bag = async (x0, y0, cw, cols, on, off, gapY = 0) => {
+    const rows = Math.ceil(14 / cols), gap = cols > 1 ? (W - 2 * x0 - cw * cols) / (cols - 1) : 0, ch = cw * (200 / 120);
+    for (let i = 0; i < 14; i++) { const img = await svgImage(clubSvg(CLUBS[i], { ink: i < p.clubs ? on : off }), 120, 200);
+      try { x.drawImage(img, x0 + (i % cols) * (cw + gap), y0 + Math.floor(i / cols) * (ch + gapY), cw, ch); } catch {} }
+    return y0 + rows * ch + (rows - 1) * gapY;
+  };
+  x.textBaseline = "alphabetic";
+  if (style === "numeros") {
+    x.fillStyle = GR; x.fillRect(0, 0, W, H);
+    const ON = IV, DIM = "rgba(246,243,236,.62)";
+    text("Baffy", 96, 150, serif(54, 500), ON); text(tag, W - 96, 144, sans(24, 600), DIM, "right");
+    if (two) {
+      text("MI LICENCIA DICE", 96, 400, sans(26, 600), DIM); text(fmtH(hcp), 84, 640, serif(300), DIM);
+      rule(720, "rgba(246,243,236,.3)", 96, W - 96);
+      text("MI SWING DICE", 96, 800, sans(26, 600), ON); text(String(p.swingHcp), 84, 1040, serif(300), ON);
+    } else {
+      text(p.sessions === 1 ? "SESIÓN CON BAFFY" : "SESIONES CON BAFFY", 96, 400, sans(26, 600), DIM); text(String(p.sessions), 84, 640, serif(300), ON);
+      rule(720, "rgba(246,243,236,.3)", 96, W - 96);
+      text(p.overcome === 1 ? "PROBLEMA SUPERADO" : "PROBLEMAS SUPERADOS", 96, 800, sans(26, 600), DIM); text(String(p.overcome), 84, 1040, serif(300), ON);
+    }
+    text(who, 96, 1200, serif(48, 500), ON); text(sub, 96, 1250, sans(26), DIM);
+  } else if (style === "bolsa") {
+    x.fillStyle = IV; x.fillRect(0, 0, W, H);
+    text("Baffy", 96, 150, serif(54, 500), INK); text(tag, W - 96, 144, sans(24, 600), MUT, "right");
+    text(`${p.clubs} de 14`, 90, 330, serif(150), INK);
+    text("PALOS EN MI BOLSA", 96, 390, sans(26, 600), MUT);
+    const end = await bag(96, 470, 112, 7, INK, LINE, 64);
+    rule(end + 44, LINE, 96, W - 96);
+    text(who, 96, 1200, serif(48, 500), INK); text(sub, 96, 1250, sans(26), MUT);
+    text(`${p.points} PUNTOS`, W - 96, 1250, sans(26, 600), GR, "right");
+  } else if (style === "carne") {
+    x.fillStyle = INK; x.fillRect(0, 0, W, H);
+    const cx = 110, cy = 250, cw = W - 220, chh = 540;
+    x.fillStyle = IV; x.beginPath(); x.roundRect(cx, cy, cw, chh, 28); x.fill();
+    text("Baffy", cx + 56, cy + 96, serif(50, 500), INK); text(tag, cx + cw - 56, cy + 90, sans(22, 600), MUT, "right");
+    text(who, cx + 56, cy + chh - 150, serif(64, 500), INK);
+    text(sub, cx + 56, cy + chh - 98, sans(26), MUT);
+    rule(cy + chh - 66, LINE, cx + 56, cx + cw - 56);
+    text(`DESDE ${mes(p.since).toUpperCase()}`, cx + 56, cy + chh - 30, sans(20, 600), MUT);
+    const cols = two ? [["LICENCIA", fmtH(hcp)], ["SWING", String(p.swingHcp)], ["PALOS", `${p.clubs}/14`]] : [[p.sessions === 1 ? "SESIÓN" : "SESIONES", String(p.sessions)], ["SUPERADOS", String(p.overcome)], ["PALOS", `${p.clubs}/14`]];
+    cols.forEach(([l, v], i) => { const px = cx + i * (cw / 3); text(l, px, 910, sans(22, 600), "rgba(246,243,236,.6)"); text(v, px - 4, 1020, serif(104), i === 1 && two ? "#9CC5AC" : IV);
+      if (i) { x.strokeStyle = "rgba(246,243,236,.25)"; x.beginPath(); x.moveTo(px - 28, 880); x.lineTo(px - 28, 1040); x.stroke(); } });
+    text("Baffy · mi profesor de golf", W / 2, 1240, serif(34), "rgba(246,243,236,.6)", "center");
+  } else {
+    x.fillStyle = IV; x.fillRect(0, 0, W, H);
+    x.strokeStyle = INK; x.lineWidth = 3; x.strokeRect(48, 48, W - 96, H - 96); x.lineWidth = 1; x.strokeRect(62, 62, W - 124, H - 124);
+    text("Baffy", 112, 168, serif(54, 500), INK); text(tag, W - 112, 162, sans(24, 600), MUT, "right");
+    rule(204);
+    const lines = two ? [["Mi licencia", INK], [`dice ${fmtH(hcp)}.`, INK], ["Mi swing", GR], [`dice ${p.swingHcp}.`, GR]]
+      : [[`${p.sessions} ${p.sessions === 1 ? "sesión" : "sesiones"}.`, INK], [`${p.found} ${p.found === 1 ? "problema" : "problemas"}`, INK], [p.found === 1 ? "localizado." : "localizados.", INK], [`${p.overcome} ${p.overcome === 1 ? "superado." : "superados."}`, GR]];
+    let y = 400; for (const [t, col] of lines) { text(t, 108, y, serif(132), col); y += 142; }
+    text(who, 112, 986, serif(52, 500), INK); text(sub, 112, 1036, sans(28), MUT);
+    await bag(112, 1090, 58, 14, INK, LINE);
+    text(`${p.clubs} DE 14 PALOS EN LA BOLSA`, 112, 1242, sans(26, 600), MUT); text(`${p.points} PUNTOS`, W - 112, 1242, sans(26, 600), MUT, "right");
   }
-  x.fillStyle = MUT; x.font = sans(26, 600); x.fillText(`${p.clubs} DE 14 PALOS EN LA BOLSA`, 112, 1242);
-  x.textAlign = "right"; x.fillText(`${p.points} PUNTOS`, W - 112, 1242); x.textAlign = "left";
   return c;
 }
+// Visualizador: se pasa de un diseño a otro con el dedo y se comparte el que está delante.
+// Estructura de Mobbin: AllTrails ("Sending to someone?") y Locket ("Share with friends!"): fondo oscuro, tarjetas que asoman, puntos y dos acciones.
 async function share() {
-  const b = $("pf-share"); b.disabled = true;
-  try {
-    const c = await shareCard();
-    const blob = await new Promise((r) => c.toBlob(r, "image/png"));
-    const file = new File([blob], "mi-ficha-baffy.png", { type: "image/png" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
-    else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-  } catch {}
-  b.disabled = false;
-};
-
-window.BaffyProfile = { record, open, compute, ceremony, shareCard, watching, openBeforeAfter, mediaPut, CLUBS, RULES };
+  const el = $("pf-ceremony"), X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  el.innerHTML = `<div class="shr"><button class="shr-x" id="shr-x" aria-label="Cerrar">${X}</button><p class="shr-t">Compartir mi ficha</p><p class="shr-s">Desliza para elegir el diseño</p>
+    <div class="shr-track" id="shr-track">${CARD_STYLES.map(([k]) => `<div class="shr-card" data-k="${k}"></div>`).join("")}</div>
+    <p class="shr-name" id="shr-name">${CARD_STYLES[0][1]}</p><div class="shr-dots" id="shr-dots">${CARD_STYLES.map((_, i) => `<i${i ? "" : ' class="on"'}></i>`).join("")}</div>
+    <div class="shr-acts"><button class="btn ghost" id="shr-save">Guardar imagen</button><button class="btn" id="shr-go">Compartir</button></div></div>`;
+  el.classList.add("dark"); el.hidden = false;
+  const track = $("shr-track"), cards = [...track.children], canvases = {};
+  let cur = 0;
+  const close = () => { el.hidden = true; el.classList.remove("dark"); el.innerHTML = ""; };
+  $("shr-x").onclick = close;
+  const pick = () => { const mid = track.scrollLeft + track.clientWidth / 2; let best = 0, d = 1e9;
+    cards.forEach((n, i) => { const dd = Math.abs(n.offsetLeft + n.offsetWidth / 2 - mid); if (dd < d) { d = dd; best = i; } });
+    if (best !== cur) { cur = best; $("shr-name").textContent = CARD_STYLES[cur][1]; [...$("shr-dots").children].forEach((n, i) => n.classList.toggle("on", i === cur)); } };
+  track.onscroll = pick;
+  cards.forEach((n, i) => (n.onclick = () => n.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" })));
+  for (const n of cards) { const cv = await shareCard(n.dataset.k); if (!el.contains(n)) return; canvases[n.dataset.k] = cv; n.appendChild(cv); }
+  const out = async (save) => {
+    const cv = canvases[CARD_STYLES[cur][0]]; if (!cv) return;
+    const blob = await new Promise((r) => cv.toBlob(r, "image/png")), file = new File([blob], "mi-ficha-baffy.png", { type: "image/png" });
+    try {
+      if (!save && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+      else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    } catch {}
+  };
+  $("shr-go").onclick = () => out(false); $("shr-save").onclick = () => out(true);
+}
+window.BaffyProfile = { record, open, compute, ceremony, shareCard, CARD_STYLES, watching, openBeforeAfter, mediaPut, CLUBS, RULES };
