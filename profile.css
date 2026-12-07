@@ -85,3 +85,33 @@
 .inv.used b{text-decoration:line-through}
 .inv.used span{color:var(--mut)}
 [hidden]{display:none!important}
+/* la puerta y el alta */
+#s-intro.locked .intro-body>:not(.wordmark):not(h1):not(.gate){display:none}
+.gate{display:flex;flex-direction:column;gap:14px}
+.gate .lead{color:rgba(255,255,255,.85);font-size:16px}
+.gate-foot{margin:0;font-size:13px;color:rgba(255,255,255,.7);text-align:center}
+.join{padding:calc(env(safe-area-inset-top) + 12px) 24px calc(env(safe-area-inset-bottom) + 24px);gap:0}
+.join>*{flex-shrink:0}
+.join .back{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center;padding:0;margin-left:-6px;cursor:pointer}
+.join .back svg{width:22px;height:22px}
+.join .wordmark{text-align:center;margin-top:18px;font-size:22px}
+.join h1{margin-top:22px;font-size:32px;text-align:center}
+.join .sub{margin:10px 0 0;font-size:16px;line-height:1.4;color:var(--mut);text-align:center}
+.join input{font:inherit;font-size:17px;color:var(--ink);background:var(--card);border:1px solid #CFC7B4;border-radius:12px;padding:0 16px;height:56px;width:100%;-webkit-appearance:none;appearance:none;outline:none}
+.join input:focus{border-color:var(--gr);box-shadow:0 0 0 1px var(--gr)}
+.join input::placeholder{color:#8C8F85}
+.join .fields{display:flex;flex-direction:column;gap:12px;margin-top:26px}
+.join .tel{display:flex;align-items:center;background:var(--card);border:1px solid #CFC7B4;border-radius:12px;height:56px}
+.join .tel:focus-within{border-color:var(--gr);box-shadow:0 0 0 1px var(--gr)}
+.join .tel span{padding:0 14px 0 16px;font-size:17px;border-right:1px solid var(--line);height:100%;display:flex;align-items:center;color:var(--ink)}
+.join .tel input{border:0;box-shadow:none;background:none;height:54px}
+.join .field.code{position:relative;margin-top:26px}
+.join .field.code input{height:64px;font-size:24px;letter-spacing:.14em;text-align:center;padding-left:96px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;padding-right:96px;background:#ECE7DB;border-color:transparent}
+.join .field.code input::placeholder{letter-spacing:0;font-family:-apple-system,system-ui,sans-serif;font-size:18px}
+.join .field.code button{position:absolute;right:10px;top:12px;height:40px;padding:0 16px;border:0;border-radius:999px;background:var(--gr);color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.join .help{text-align:center;margin:12px 2px 0;font-size:13px;line-height:1.45;color:var(--mut);min-height:1.45em}
+.join .help.err{color:var(--red)}
+.join .btn{margin-top:14px}
+.join .legal{margin:auto 0 0;padding-top:24px;font-size:12px;line-height:1.45;color:var(--mut);text-align:center}
+.pf-sep{margin:10px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:13px;line-height:1.4;color:var(--mut)}
+.link-btn.inline{display:inline;min-height:0;padding:0;font-size:inherit;color:var(--gr);text-decoration:underline;text-underline-offset:3px;opacity:1}
