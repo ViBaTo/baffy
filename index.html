@@ -80,7 +80,8 @@
   <div class="result-body">
     <p class="over" id="r-over">Swing 1</p>
     <h1 id="r-title"></h1>
-    <p class="text" id="r-text"></p>
+    <p class="text big" id="r-text"></p>
+    <p class="ballfx" id="r-ball"></p>
     <div class="hint" id="r-hint"></div>
     <div class="btn-row">
       <button class="btn" id="b-again">Otro swing</button>
@@ -94,14 +95,13 @@
   <div class="sum-head">
     <p class="over" id="sum-over">Tu sesión</p>
     <h1 id="sum-title"></h1>
+    <p class="lead" id="sum-lead"></p>
   </div>
+  <p class="sum-section" id="sum-seen-h">Lo que he visto. Toca lo que quieras trabajar</p>
+  <div id="sum-seen" class="sum-seen"></div>
+  <div id="sum-drills"></div>
   <div class="sum-card" id="sum-stats"></div>
   <div class="sum-pair" id="sum-pair"></div>
-  <div class="sum-card" id="sum-drill">
-    <p class="sum-label">Qué practicar ahora</p>
-    <p class="sum-drill-title" id="drill-title"></p>
-    <p class="sum-drill-text" id="drill-text"></p>
-  </div>
   <p class="sum-section" id="sum-all">Todos los swings</p>
   <div id="sum-list" class="sum-list"></div>
   <div class="btn-row sticky">
@@ -110,6 +110,16 @@
   </div>
 </section>
 
-<script type="module" src="app.js?v=7"></script>
+<!-- 6. Pregunta de la bola -->
+<section id="s-ball" class="screen">
+  <div class="sum-head">
+    <p class="over">Antes del resumen</p>
+    <h1>¿Cómo han salido la mayoría?</h1>
+  </div>
+  <div class="ball-grid" id="ball-grid"></div>
+  <button class="link-btn quiet" id="b-noball">He practicado sin bola</button>
+</section>
+
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>

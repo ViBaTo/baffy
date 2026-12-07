@@ -177,7 +177,7 @@ let swings = [], mode = "uno", fpsAvg = 0, lastFrameTs = 0, sessionId = 0;
 function resetSession() {
   phase = "checks"; clubOkAt = 0; lastLightAt = 0; lightOk = true; okSince = 0;
   ["body", "light", "club"].forEach((k) => setPill(k, false));
-  swings = []; swingCount = 0; sessionId = Date.now(); updateCount(); setMode(mode);
+  swings = []; swingCount = 0; sessionId = Date.now(); ballAnswer = null; ballAskedAt = 0; chosen = null; updateCount(); setMode(mode);
   resetSwing();
 }
 function resetSwing() {
@@ -366,6 +366,14 @@ function notASwing(why) {
 }
 
 // ---------- resultado ----------
+// Lo que Baffy sabe ver hoy y cómo lo dice (textos del documento "Cómo lo dice Baffy"; sin validar por un profesor).
+const UP_CM = 5, DOWN_CM = -8, MIN_SWINGS = 5;
+const FAULTS = {
+  up: { title: "Quédate abajo", seen: "Subes la cabeza", image: "El techo bajo. Hay un techo justo encima de tu gorra. Golpea sin tocarlo.",
+        ball: "Tocas la bola por arriba y sale rasa.", drill: "Una silla detrás, rozándote. Haz el swing sin separarte de ella. 10 veces sin bola, luego 10 con bola.", fits: "suelo" },
+  down: { title: "Mantente alto", seen: "Bajas la cabeza", image: "El hilo. Un hilo tira de tu gorra hacia arriba durante todo el swing.",
+          ball: "Das al suelo antes que a la bola.", drill: "De espaldas al sol, mira tu sombra: la cabeza no baja. 10 medios swings.", fits: null },
+};
 const fmt = (v) => (v > 0 ? `+${v}` : `${v}`) + " cm";
 
 function saveSwing(topF, impF) {
@@ -373,34 +381,21 @@ function saveSwing(topF, impF) {
   const riseTop = cm(addr.headY - topF.head.y); // positivo = la cabeza sube
   const riseImp = cm(addr.headY - impF.head.y);
   const up = Math.max(riseTop, riseImp), down = Math.min(riseTop, riseImp);
-  const upWhere = riseImp >= riseTop ? "en el golpe" : "al subir el palo";
-  const downWhere = riseImp <= riseTop ? "en el golpe" : "al subir el palo";
 
-  let title, text, short;
-  if (up >= 8) {
-    title = riseImp >= riseTop ? "En el golpe, te levantas." : "Al subir el palo, te levantas.";
-    short = `Te levantas ${fmt(up)}`;
-    text = `Tu cabeza sube unos ${up} cm ${upWhere}. Por eso a veces le das a la bola por arriba. Prueba esto: imagina que tienes la cabeza apoyada en una pared y mantenla a la misma altura hasta después del golpe.`;
-  } else if (up >= 4) {
-    title = "Subes un poco la cabeza.";
-    short = `Subes un poco, ${fmt(up)}`;
-    text = `Unos ${up} cm ${upWhere}. No es mucho. Prueba a mantener las rodillas flexionadas hasta después del golpe.`;
-  } else if (down <= -8) {
-    title = "Bajas la cabeza.";
-    short = `Bajas ${fmt(down)}`;
-    text = `Tu cabeza baja unos ${-down} cm ${downWhere}. Agacharse un poco en la bajada es habitual, pero si es mucho puedes darle al suelo antes que a la bola.`;
-  } else {
-    title = "Mantienes la altura.";
-    short = "Mantienes la altura";
-    text = "Tu cabeza se queda prácticamente a la misma altura de principio a fin. Eso es lo que buscamos.";
-  }
+  // Una sola idea por swing: titular, imagen para sentirlo y qué le pasa a la bola.
+  const kind = up >= UP_CM ? "up" : down <= DOWN_CM ? "down" : "ok";
+  const F = FAULTS[kind];
+  const title = F ? F.title + "." : "Cabeza quieta.";
+  const text = F ? F.image : "Tu cabeza se queda a la misma altura de principio a fin. Eso es lo que buscamos.";
+  const ball = F ? F.ball : "";
+  const short = kind === "up" ? `Subes ${fmt(up)}` : kind === "down" ? `Bajas ${fmt(down)}` : "Cabeza quieta";
   const fps = Math.round(fpsAvg);
   const hint = (fps && fps < 14
     ? `Tu móvil está analizando unas ${fps} imágenes por segundo, así que la imagen del golpe puede ir un pelín adelantada o atrasada. `
     : "") + "Prueba técnica: la medida es aproximada. Si el vídeo no se para justo donde dice, dímelo.";
 
   // Vídeo corto para enseñarlo "como un profesor": de la colocación al momento del fallo.
-  const atTop = up >= 4 ? riseTop > riseImp : down <= -8 ? riseTop < riseImp : false;
+  const atTop = kind === "up" ? riseTop > riseImp : kind === "down" ? riseTop < riseImp : false;
   const target = atTop ? topF : impF, delta = atTop ? riseTop : riseImp;
   let seq = [...pre, ...frames].filter((f) => f.img && f.ts <= target.ts);
   if (seq.length > 28) { const k = seq.length / 28; seq = Array.from({ length: 28 }, (_, i) => seq[Math.min(seq.length - 1, Math.round((i + 1) * k) - 1)]); }
@@ -408,13 +403,13 @@ function saveSwing(topF, impF) {
     addrSrc: addr.img.toDataURL("image/jpeg", 0.7),
     frames: seq.map((f) => ({ src: f.img.toDataURL("image/jpeg", 0.6), ts: f.ts })),
     lineY: addr.head.y, off: 0.09 * addr.bodyH, end: { x: target.head.x, y: target.head.y }, cm: delta,
-    label: up >= 4 ? `Aquí has subido ${delta} cm` : down <= -8 ? `Aquí has bajado ${-delta} cm` : "Tu cabeza sigue a su altura",
-    gap: up >= 4 || down <= -8,
+    label: kind === "up" ? `Aquí has subido ${delta} cm` : kind === "down" ? `Aquí has bajado ${-delta} cm` : "Tu cabeza sigue a su altura",
+    gap: kind !== "ok",
   } : null;
 
   swingCount++;
   const sw = {
-    n: swingCount, title, text, short, hint, riseTop, riseImp, clip,
+    n: swingCount, title, text, ball, short, hint, riseTop, riseImp, clip,
     imgs: [mark(addr.img, addr.head, addr.head), mark(topF.img, addr.head, topF.head), mark(impF.img, addr.head, impF.head)],
   };
   swings.push(sw); updateCount();
@@ -428,6 +423,7 @@ function showDetail(sw) {
   $("r-over").textContent = `Swing ${sw.n}`;
   $("r-title").textContent = sw.title;
   $("r-text").textContent = sw.text;
+  $("r-ball").textContent = sw.ball || "";
   $("r-hint").textContent = sw.hint;
   $("b-replay").onclick = () => playClip(sw);
   show("s-result");
@@ -491,44 +487,84 @@ async function playClip(sw) {
 }
 
 // ---------- resumen de la sesión ----------
-// Una frase, hoy frente a la vez anterior, mejor y peor swing lado a lado, y un solo ejercicio.
+// Pregunta de la bola → una idea arriba → lista de lo visto (hasta tres, la recomendada primero) → ejercicio de lo elegido.
 const dev = (s) => Math.max(Math.abs(s.riseTop), Math.abs(s.riseImp)); // cuánto se mueve la cabeza
-const DRILLS = {
-  up: ["Diez swings a media velocidad", "Mira fijo el punto donde estaría la bola y no levantes la vista hasta contar «uno» después del golpe. Cuando te salgan seguidos, haz cinco a velocidad normal."],
-  down: ["Diez swings sin agacharte", "A media velocidad, mantén la misma flexión de rodillas de principio a fin, como si estuvieras sentado en un taburete alto. Después, cinco a velocidad normal."],
-  ok: ["Sigue igual", "Hoy la altura de la cabeza está bien. Haz diez swings más con el mismo ritmo para fijarlo."],
-};
+const isFault = { up: (s) => Math.max(s.riseTop, s.riseImp) >= UP_CM, down: (s) => Math.min(s.riseTop, s.riseImp) <= DOWN_CM };
+let ballAnswer = null, ballAskedAt = 0, chosen = null;
+
+const BALLS = [
+  ["recta", "Recta", '<path d="M42 56V12"/><path d="M34 20l8-8 8 8"/>'],
+  ["derecha", "A la derecha", '<path d="M30 56c0-22 6-34 26-40"/><path d="M45 13l11 3-5 10"/>'],
+  ["izquierda", "A la izquierda", '<path d="M54 56c0-22-6-34-26-40"/><path d="M39 13l-11 3 5 10"/>'],
+  ["suelo", "Por el suelo", '<path d="M8 50h68" stroke-dasharray="2 5"/><path d="M12 42h54"/><path d="M58 35l8 7-8 7"/>'],
+  ["cielo", "Al cielo", '<path d="M8 56h68" stroke-dasharray="2 5"/><path d="M16 54C22 8 50 4 62 30"/><path d="M63 18l-1 12-11-4"/>'],
+];
+const BALL_TEXT = { recta: "bola recta", derecha: "bola a la derecha", izquierda: "bola a la izquierda", suelo: "bola por el suelo", cielo: "bola al cielo" };
+$("ball-grid").innerHTML = BALLS.map(([k, t, p]) => `<button data-ball="${k}"><svg viewBox="0 0 84 64" fill="none" stroke="#1F4D36" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>${t}</button>`).join("");
+document.querySelectorAll("#ball-grid button").forEach((b) => (b.onclick = () => answerBall(b.dataset.ball)));
+$("b-noball").onclick = () => answerBall(null);
+function answerBall(k) { ballAnswer = k; ballAskedAt = swings.length; renderSummary(); }
+
 function sessionStats() {
-  const n = swings.length;
-  const ups = swings.filter((s) => Math.max(s.riseTop, s.riseImp) >= 8);
-  const mild = swings.filter((s) => { const u = Math.max(s.riseTop, s.riseImp); return u >= 4 && u < 8; });
-  const downs = swings.filter((s) => Math.max(s.riseTop, s.riseImp) < 4 && Math.min(s.riseTop, s.riseImp) <= -8);
-  const kind = ups.length ? "up" : downs.length ? "down" : mild.length ? "mild" : "ok";
-  const bad = kind === "up" ? ups : kind === "down" ? downs : kind === "mild" ? mild : [];
-  return { id: sessionId, n, kind, bad: bad.length, avg: n ? Math.round(swings.reduce((t, s) => t + dev(s), 0) / n) : 0 };
+  const n = swings.length, enough = n >= MIN_SWINGS;
+  // Un fallo cuenta solo si aparece en más de la mitad de los swings (y hay al menos cinco).
+  const seen = Object.keys(FAULTS).map((k) => ({ k, count: swings.filter(isFault[k]).length }))
+    .filter((f) => enough && f.count > n / 2)
+    .sort((a, b) => (FAULTS[b.k].fits === ballAnswer && ballAnswer ? 1 : 0) - (FAULTS[a.k].fits === ballAnswer && ballAnswer ? 1 : 0) || b.count - a.count)
+    .slice(0, 3);
+  const top = seen[0];
+  return { id: sessionId, n, enough, seen, kind: top ? top.k : "ok", bad: top ? top.count : 0, ball: ballAnswer,
+           avg: n ? Math.round(swings.reduce((t, s) => t + dev(s), 0) / n) : 0 };
 }
 function loadSessions() { try { return JSON.parse(localStorage.getItem("baffy.sessions") || "[]"); } catch { return []; } }
 
 function openSummary() {
   running = false;
-  const n = swings.length, st = sessionStats();
-  // Guardamos la sesión para poder compararla con la siguiente.
+  // Al final de cada bloque con swings nuevos, primero la pregunta de la bola.
+  if (swings.length && swings.length > ballAskedAt) return show("s-ball");
+  renderSummary();
+}
+
+function renderSummary() {
+  const n = swings.length, st = sessionStats(), straight = ballAnswer === "recta";
   const all = loadSessions().filter((s) => s.id !== sessionId);
   const prev = all[all.length - 1] || null;
-  if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, st].slice(-20)));
+  if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball }].slice(-20)));
 
-  $("sum-over").textContent = n === 1 ? "Tu sesión · 1 swing" : `Tu sesión · ${n} swings`;
-  const inImpact = swings.filter((s) => s.riseImp >= s.riseTop).length >= n / 2;
-  $("sum-title").textContent = !n ? "Todavía no hay swings."
-    : n === 1 ? swings[0].title
-    : st.kind === "up" ? (st.bad === n ? `Te levantas en los ${n} swings.` : `En ${st.bad} de ${n} swings te levantas${inImpact ? " en el golpe" : " al subir el palo"}.`)
-    : st.kind === "down" ? `En ${st.bad} de ${n} swings bajas la cabeza.`
-    : st.kind === "mild" ? `Subes un poco la cabeza en ${st.bad} de ${n} swings.`
-    : `Mantienes la altura en los ${n} swings.`;
+  $("sum-over").textContent = `Tu sesión · ${n} ${n === 1 ? "swing" : "swings"}` + (ballAnswer ? ` · ${BALL_TEXT[ballAnswer]}` : "");
+  const top = st.seen[0], F = top && FAULTS[top.k];
+  let title, lead;
+  if (!n) { title = "Todavía no hay swings."; lead = ""; }
+  else if (straight) { title = "La bola sale recta. No cambies nada."; lead = top ? `He visto que ${F.seen.toLowerCase()} en ${top.count} de ${n} swings, pero si la bola va recta, hoy no hace falta cambiarlo.` : "Sigue con el mismo swing."; }
+  else if (!st.enough) { title = "Aún es pronto para decirte algo."; lead = `Con ${n} ${n === 1 ? "swing" : "swings"} no sé qué se repite. Haz al menos ${MIN_SWINGS} y te digo una sola cosa.`; }
+  else if (top) { title = F.title + "."; lead = `${F.seen} en ${top.count} de ${n} swings. ${F.ball}`; }
+  else { title = "Cabeza quieta."; lead = "No veo nada que se repita en la altura de tu cabeza. Sigue así."; }
+  $("sum-title").textContent = title; $("sum-lead").textContent = lead;
 
-  // Hoy frente a la vez anterior (como los Destacados de Salud: una cifra tuya y otra para comparar).
-  const label = st.kind === "down" ? "Bajas la cabeza" : st.kind === "ok" ? "Cabeza quieta" : "Te levantas";
-  const count = (s) => (s.kind === "ok" ? `${s.n} de ${s.n}` : `${s.bad} de ${s.n}`);
+  // Lo que he visto: hasta tres, la recomendada arriba. El jugador toca las que quiere trabajar.
+  const showSeen = st.seen.length && !straight;
+  if (!chosen || !chosen.every((k) => st.seen.some((f) => f.k === k))) chosen = top ? [top.k] : [];
+  $("sum-seen-h").style.display = showSeen ? "" : "none";
+  const box = $("sum-seen"); box.innerHTML = "";
+  if (showSeen) st.seen.forEach((f, i) => {
+    const X = FAULTS[f.k], b = document.createElement("button");
+    b.className = "seen"; b.setAttribute("aria-pressed", String(chosen.includes(f.k)));
+    const why = i === 0 ? (X.fits && X.fits === ballAnswer ? `Es lo que más se repite y encaja con la ${BALL_TEXT[ballAnswer]}.` : st.seen.length > 1 ? "Es lo que más se repite." : "Es lo único que se repite hoy.") : "";
+    b.innerHTML = `<i class="tick" aria-hidden="true"></i><span>${i === 0 ? "<em>Empieza por aquí</em>" : ""}<b>${X.seen}</b><span>En ${f.count} de ${n} swings. ${why}</span></span>`;
+    b.onclick = () => { chosen = chosen.includes(f.k) ? chosen.filter((k) => k !== f.k) : [...chosen, f.k]; localStorage.setItem("baffy.focus", JSON.stringify(chosen)); renderSummary(); };
+    box.appendChild(b);
+  });
+  if (showSeen) localStorage.setItem("baffy.focus", JSON.stringify(chosen));
+  $("sum-drills").innerHTML = showSeen ? st.seen.filter((f) => chosen.includes(f.k)).map((f) => {
+    const X = FAULTS[f.k];
+    return `<div class="sum-card"><p class="sum-label">Qué practicar ahora</p><p class="sum-drill-title">${X.title}</p><p class="sum-drill-text">${X.image}</p><p class="sum-drill-text">${X.drill}</p></div>`;
+  }).join("") : "";
+
+  // Hoy frente a la vez anterior.
+  const lab = (k) => (k === "down" ? "Bajas la cabeza" : k === "ok" ? "Cabeza quieta" : "Subes la cabeza");
+  const count = (s) => (s.kind === "ok" ? `${s.n - (s.bad || 0)} de ${s.n}` : `${s.bad} de ${s.n}`);
+  const quiet = swings.filter((s) => !isFault.up(s) && !isFault.down(s)).length;
+  const now = st.kind === "ok" ? { kind: "ok", n, bad: n - quiet } : st;
   let note = "";
   if (prev && n) {
     note = st.avg < prev.avg - 1 ? `Tu cabeza se mueve menos que la vez anterior: ${st.avg} cm de media frente a ${prev.avg}.`
@@ -536,8 +572,8 @@ function openSummary() {
       : `Tu cabeza se mueve igual que la vez anterior, unos ${st.avg} cm de media.`;
   } else if (n) note = `De media tu cabeza se mueve unos ${st.avg} cm. La próxima vez lo compararé con hoy.`;
   $("sum-stats").style.display = n ? "" : "none";
-  $("sum-stats").innerHTML = `<div class="sum-stats"><div class="now"><small>Hoy</small><b>${count(st)}</b><span>${label}</span></div>` +
-    (prev ? `<div class="prev"><small>La vez anterior</small><b>${count(prev)}</b><span>${prev.kind === "down" ? "Bajas la cabeza" : prev.kind === "ok" ? "Cabeza quieta" : "Te levantas"}</span></div>` : "") +
+  $("sum-stats").innerHTML = `<div class="sum-stats"><div class="now"><small>Hoy</small><b>${count(now)}</b><span>${lab(now.kind)}</span></div>` +
+    (prev ? `<div class="prev"><small>La vez anterior</small><b>${count(prev)}</b><span>${lab(prev.kind)}</span></div>` : "") +
     `</div><p class="sum-note">${note}</p>`;
 
   // Mejor y peor swing, lado a lado.
@@ -545,17 +581,13 @@ function openSummary() {
   if (n >= 2) {
     const sorted = [...swings].sort((a, b) => dev(a) - dev(b));
     const best = sorted[0], worst = sorted[n - 1];
-    if (dev(worst) - dev(best) >= 2) [[best, "Tu mejor swing"], [worst, "El que más te mueves"]].forEach(([sw, lab]) => {
+    if (dev(worst) - dev(best) >= 2) [[best, "Tu mejor swing"], [worst, "El que más te mueves"]].forEach(([sw, lab2]) => {
       const b = document.createElement("button");
-      b.innerHTML = `<small>${lab}</small><img alt="" src="${sw.imgs[2] || ""}"><span>Swing ${sw.n} · ${fmt(sw.riseImp)}</span>`;
+      b.innerHTML = `<small>${lab2}</small><img alt="" src="${sw.imgs[2] || ""}"><span>Swing ${sw.n} · ${fmt(sw.riseImp)}</span>`;
       b.onclick = () => showDetail(sw);
       pair.appendChild(b);
     });
   }
-
-  const d = DRILLS[st.kind === "mild" ? "up" : st.kind];
-  $("sum-drill").style.display = n ? "" : "none";
-  $("drill-title").textContent = d[0]; $("drill-text").textContent = d[1];
 
   $("sum-all").style.display = n > 1 ? "" : "none";
   const list = $("sum-list"); list.innerHTML = "";
@@ -566,8 +598,9 @@ function openSummary() {
     b.onclick = () => showDetail(sw);
     list.appendChild(b);
   });
+  const keep = $("s-summary").classList.contains("active") ? $("s-summary").scrollTop : 0;
   show("s-summary");
-  $("s-summary").scrollTop = 0;
+  $("s-summary").scrollTop = keep;
 }
 
 // Dibuja sobre la imagen la altura inicial de la cabeza (línea) y dónde está ahora (círculo).
