@@ -81,7 +81,7 @@ function handsApart(lm) {
 }
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 function grab(w = 360) {
-  h = Math.round((video.videoHeight / video.videoWidth) * w) || 640;
+  const h = Math.round((video.videoHeight / video.videoWidth) * w) || 640;
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const x = c.getContext("2d"); x.translate(w, 0); x.scale(-1, 1); x.drawImage(video, 0, 0, w, h);
   return c;
