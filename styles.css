@@ -160,3 +160,7 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:32px;line-height:
 .cam.rear video,.cam.rear canvas{transform:none}
 .cam-info{position:absolute;left:16px;right:124px;top:calc(env(safe-area-inset-top) + 64px);margin:0;font-size:12px;line-height:1.35;color:#fff;opacity:.9}
 .cam-info:empty{display:none}
+/* La repetición llena su hueco: el tamaño y la posición del vídeo los pone app.js. */
+.replay{display:block;height:62vh;overflow:hidden}
+.replay canvas{position:absolute;left:0;top:0;height:auto;max-width:none;max-height:none;aspect-ratio:auto;object-fit:fill}
+.vs img{object-position:center top}

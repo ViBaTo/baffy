@@ -175,6 +175,19 @@ async function openCamera() {
     } catch {}
   }
   const track = s.getVideoTracks()[0];
+  // Con el móvil recto la imagen tiene que salir vertical. Algunas cámaras (la trasera gran angular del iPhone)
+  // la entregan apaisada y se pierde altura: se prueban otras peticiones hasta que salga vertical.
+  let turned = "";
+  if (window.innerHeight > window.innerWidth) {
+    const tries = [{ width: { ideal: 1280 }, height: { ideal: 720 } }, { aspectRatio: { ideal: 9 / 16 } }, { width: { ideal: 1080 }, height: { ideal: 1920 } }, { width: { ideal: 1920 }, height: { ideal: 1080 } }];
+    for (const t of tries) {
+      const st0 = track.getSettings();
+      if (!st0.width || st0.height > st0.width) break;
+      try { await track.applyConstraints(t); turned = " · girada"; } catch {}
+    }
+    const st1 = track.getSettings();
+    if (st1.width && st1.width > st1.height) turned = " · APAISADA";
+  }
   let zoom = "";
   try {
     const caps = track.getCapabilities ? track.getCapabilities() : {};
@@ -182,7 +195,7 @@ async function openCamera() {
     if (caps.zoom) zoom = ` · zoom ${track.getSettings().zoom ?? "?"} (de ${caps.zoom.min} a ${caps.zoom.max})`;
   } catch {}
   const st = track.getSettings();
-  camInfo = `${track.label || "cámara"} · ${st.width}×${st.height}${zoom}${lens ? " · lente gran angular" : ""}`;
+  camInfo = `${track.label || "cámara"} · ${st.width}×${st.height}${turned}${zoom}${lens ? " · lente gran angular" : ""}`;
   return s;
 }
 document.querySelectorAll("#cam-choice button").forEach((b) => (b.onclick = () => setCamMode(b.dataset.cam)));
@@ -544,11 +557,11 @@ function loadBest() { try { return JSON.parse(localStorage.getItem("baffy.best2"
 // Pinta la línea de referencia (a = cuánto de ella, de 0 a 1) y, si gap, la marca del hueco con su medida.
 // axis "y": línea horizontal sobre la cabeza. axis "x": línea vertical en la cadera. La imagen está espejada.
 function paint(x, W, H, m, a, gap) {
-  const u = W / 300;
+  const S = Math.min(W, H * 0.5625), u = S / 300; // en vídeo apaisado, las marcas se miden como si fuera vertical
   x.save(); x.globalAlpha = Math.min(1, a * 1.5); x.strokeStyle = "#F6F3EC"; x.lineWidth = 2.5 * u; x.setLineDash([7 * u, 6 * u]);
   const pill = (t, cx, cy) => {
-    x.font = `600 ${Math.round(W * 0.055)}px -apple-system, system-ui, sans-serif`;
-    const tw = ((x.measureText(t) || {}).width || 40) + 16 * u, th = W * 0.085;
+    x.font = `600 ${Math.round(S * 0.055)}px -apple-system, system-ui, sans-serif`;
+    const tw = ((x.measureText(t) || {}).width || 40) + 16 * u, th = S * 0.085;
     const px = Math.min(W - tw - 4, Math.max(4, cx - tw / 2)), py = Math.min(H - th - 4, Math.max(4, cy - th / 2));
     x.fillStyle = "#F6F3EC"; x.beginPath(); x.roundRect ? x.roundRect(px, py, tw, th, th / 2) : x.rect(px, py, tw, th); x.fill();
     x.fillStyle = "#1C1F1A"; x.textBaseline = "middle"; x.fillText(t, px + 8 * u, py + th / 2 + 1);
@@ -557,12 +570,12 @@ function paint(x, W, H, m, a, gap) {
     const y0 = (m.line - m.off) * H, y1 = (m.end.y - m.off) * H, hx = mx(m.end.x) * W;
     x.beginPath(); x.moveTo(0, y0); x.lineTo(W * a, y0); x.stroke();
     if (gap) {
-      const left = hx < W / 2, bx = Math.min(W - 16 * u, Math.max(16 * u, hx + (left ? 1 : -1) * W * 0.2)); // la marca, al lado libre de la cabeza
+      const left = hx < W / 2, bx = Math.min(W - 16 * u, Math.max(16 * u, hx + (left ? 1 : -1) * S * 0.2)); // la marca, al lado libre de la cabeza
       x.setLineDash([]); x.lineWidth = 3 * u;
-      x.beginPath(); x.moveTo(hx - W * 0.16, y1); x.lineTo(hx + W * 0.16, y1); x.stroke();
+      x.beginPath(); x.moveTo(hx - S * 0.16, y1); x.lineTo(hx + S * 0.16, y1); x.stroke();
       x.beginPath(); x.moveTo(bx, y0); x.lineTo(bx, y1); x.moveTo(bx - 6 * u, y0); x.lineTo(bx + 6 * u, y0); x.moveTo(bx - 6 * u, y1); x.lineTo(bx + 6 * u, y1); x.stroke();
       const t = (m.cm > 0 ? "+" : m.cm < 0 ? "−" : "") + Math.abs(m.cm) + " cm";
-      pill(t, bx + (left ? 1 : -1) * W * 0.16, (y0 + y1) / 2);
+      pill(t, bx + (left ? 1 : -1) * S * 0.16, (y0 + y1) / 2);
     }
   } else {
     const x0 = mx(m.line) * W, x1 = mx(m.end.x) * W, hy = m.end.y * H, t0 = H * 0.18, t1 = H * 0.96;
@@ -609,6 +622,12 @@ async function playClip(sw) {
   const [first, ...imgs] = await Promise.all([cl.addrSrc, ...cl.frames.map((f) => f.src)].map(load));
   if (!alive() || !first) { if (alive()) scr.classList.add("reveal"); return; }
   const W = (c.width = first.width), H = (c.height = first.height);
+  // El vídeo llena el hueco: si es apaisado se recorta a los lados, centrado en ti; si es vertical se ve entero.
+  const box = c.parentElement.getBoundingClientRect(), wide = W > H;
+  const sc = wide ? Math.max(box.width / W, box.height / H) : Math.min(box.width / W, box.height / H);
+  const dw = W * sc, dh = H * sc, cx = mx(cl.axis === "y" ? cl.end.x : cl.line);
+  c.style.width = dw + "px"; c.style.height = dh + "px"; c.style.top = (box.height - dh) / 2 + "px";
+  c.style.left = (dw > box.width ? Math.min(0, Math.max(box.width - dw, box.width / 2 - cx * dw)) : (box.width - dw) / 2) + "px";
   const draw = (img, a, gap) => { if (img) x.drawImage(img, 0, 0, W, H); if (a > 0) paint(x, W, H, cl, a, gap); };
   // 1. Colocación: aparece la línea.
   draw(first, 0); await wait(350); if (!alive()) return;
