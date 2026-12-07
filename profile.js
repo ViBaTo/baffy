@@ -5,6 +5,7 @@
 // Claves:
 //   baffy.profile  { name, club, hcp, coachHcp, classDay, since }
 //   baffy.log      [{ id, date, n, counts:{fallo:n}, tempo:bool, front, side, ball }]  una entrada por sesión
+//   baffy.progress resumen calculado (puntos, palos, hándicap de swing, estado de cada problema, hitos)
 //   baffy.clubs    cuántos palos se han celebrado ya
 //   baffy.inv      código de invitación con el que se abrió la app (?inv=CODIGO)
 
@@ -152,6 +153,13 @@ export function compute(log = read("baffy.log", []), profile = read("baffy.profi
   return { points, swings, sessions: sessions.length, found: list.length, overcome, faults: list, clubs, next, clubDates, swingHcp, idleWeeks, idle,
            streak: current, hitos, perSession, events, since: profile.since || (sessions[0] && sessions[0].date) || now };
 }
+// Resumen guardado para quien lo quiera leer sin calcular (la conversación con Baffy).
+function snapshot(p) {
+  write("baffy.progress", { points: p.points, clubs: p.clubs, nextClub: p.next ? { name: p.next.name, at: p.next.at } : null, swingHcp: p.swingHcp, sessions: p.sessions, swings: p.swings,
+    found: p.found, overcome: p.overcome, streakWeeks: p.streak, idleWeeks: p.idleWeeks, faults: p.faults.map((f) => ({ k: f.k, name: faultName(f.k), state: f.state, first: f.first, last: f.last, done: f.done || null })),
+    hitos: p.hitos.map((h) => ({ date: h.date, text: h.text })) });
+  return p;
+}
 function num(v) { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; }
 
 // ---------- dibujo de los palos (tinta) ----------
@@ -194,7 +202,7 @@ export function record(s) {
   const entry = { id: s.id, date: i >= 0 ? log[i].date : s.id, n: s.n, counts: s.counts || {}, tempo: !!s.tempo, front: s.front || 0, side: s.side || 0, ball: s.ball || null };
   if (i >= 0) log[i] = entry; else log.push(entry);
   write("baffy.log", log);
-  const p = compute(log);
+  const p = snapshot(compute(log));
   renderSummaryCard(p, p.points - prevPts);
   const shown = read("baffy.clubs", 0);
   if (p.clubs > shown) { write("baffy.clubs", p.clubs); ceremony(CLUBS[p.clubs - 1], p.clubs); }
@@ -249,7 +257,7 @@ function nextText(p) {
 
 export function open(from) {
   if (from) backTo = from;
-  const pr = read("baffy.profile", null), p = compute();
+  const pr = read("baffy.profile", null), p = snapshot(compute());
   if (!pr && !p.sessions) return edit(backTo);
   const name = (pr && pr.name) || "Tu nombre", hcp = pr ? num(pr.hcp) : null;
   const two = hcp !== null && p.swingHcp !== null;
