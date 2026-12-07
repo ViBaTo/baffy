@@ -495,6 +495,7 @@ const FAULTS = {
   tempo: { title: "Sube sin prisa", seen: "Subes con prisa", tech: "tempo", image: "Uno, dos, tres... ya. Cuentas tres al subir y «ya» al pegar.",
            ball: "Si cada swing lleva un ritmo distinto, el contacto también cambia: un golpe bueno y otro malo.", drill: "Cinco medios swings contando en voz alta «uno, dos, tres» al subir y «ya» al bajar. Después, cinco enteros con la misma cuenta.", fits: null },
 };
+window.BaffyFaults = FAULTS; // para que el perfil nombre cada problema igual que el resumen
 const fmt = (v) => (v > 0 ? `+${v}` : `${v}`) + " cm";
 
 function saveSwing(topF, impF, apexF) {
@@ -778,6 +779,9 @@ function renderSummary() {
   const all = loadSessions().filter((s) => s.id !== sessionId);
   const prev = all[all.length - 1] || null;
   if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball }].slice(-20)));
+  // El perfil (profile.js) lleva la cuenta de todas las sesiones: puntos, bolsa y estado de cada problema.
+  window.BaffyProfile?.record({ id: st.id, n, counts: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, swings.filter(isFault[k]).length])),
+    tempo: st.seen.some((f) => f.k === "tempo"), front: swings.filter((s) => s.faceOn).length, side: swings.filter((s) => !s.faceOn).length, ball: ballAnswer });
 
   $("sum-over").textContent = `Tu sesión · ${n} ${n === 1 ? "swing" : "swings"}` + (ballAnswer ? ` · ${BALL_TEXT[ballAnswer]}` : "");
   const top = st.seen[0], F = top && FAULTS[top.k];
