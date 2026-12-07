@@ -74,7 +74,7 @@ function render() {
   renderPlan(); scrollDown();
 }
 function hello() {
-  const n = load("baffy.sessions", []).length, name = (load("baffy.profile", {}).nombre || "").split(" ")[0];
+  const n = load("baffy.sessions", []).length, name = (load("baffy.profile", {}).name || "").split(" ")[0];
   const hi = name ? `Hola, ${name}.` : "Hola.";
   return n ? `${hi} Tengo delante tus ${n === 1 ? "swings de la última sesión" : `últimas ${n} sesiones`}. Pregúntame lo que quieras de tu swing, o dime que te prepare la semana.`
     : `${hi} Todavía no te he visto pegar. Grábate unos swings y te digo qué veo. Mientras, pregúntame lo que quieras.`;
@@ -109,7 +109,7 @@ async function ask(text) {
         const ev = JSON.parse(line.slice(6));
         if (ev.t === "text") { answer += ev.v; el.classList.remove("wait"); setText(el, answer); scrollDown(); }
         else if (ev.t === "plan") { plan = { ...ev.v, fecha: Date.now(), fresh: true }; save("baffy.plan", plan); renderPlan(); }
-        else if (ev.t === "dato") { const n = load("baffy.notes", {}); n[ev.v.clave === "otro" ? `otro_${Date.now()}` : ev.v.clave] = ev.v.valor; save("baffy.notes", n); }
+        else if (ev.t === "dato") remember(ev.v);
         else if (ev.t === "error") failed = ev.v;
       }
     }
@@ -124,6 +124,19 @@ async function ask(text) {
   if (plan) { delete plan.fresh; }
   save("baffy.chat", chat.slice(-30));
   busy = false; $("b-ask-send").disabled = false; $("b-ask-new").hidden = !chat.length; scrollDown();
+}
+
+// Lo que el jugador cuenta hablando se guarda en baffy.notes y, si es su hándicap o su día de clase, también en su perfil.
+const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+function remember({ clave, valor }) {
+  const n = load("baffy.notes", {}); n[clave === "otro" ? `otro_${Date.now()}` : clave] = valor; save("baffy.notes", n);
+  const p = load("baffy.profile", null);
+  if (!p || typeof p !== "object") return;
+  const low = String(valor).toLowerCase();
+  if (clave === "handicap_oficial") { const h = parseFloat(low.replace(",", ".")); if (h >= -5 && h <= 54) p.hcp = h; else return; }
+  else if (clave === "dia_de_clase") { const d = DAYS.findIndex((x) => low.includes(x) || low.includes(x.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))); if (d >= 0) p.classDay = d; else return; }
+  else return;
+  save("baffy.profile", p);
 }
 
 // ---------- voz ----------
