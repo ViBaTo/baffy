@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 
@@ -38,6 +38,10 @@
       <div class="row"><span>Apoyo</span><span>Cesto o bolsa</span></div>
       <div class="row"><span>Distancia</span><span>Unos 2 metros</span></div>
       <div class="row"><span>Vista</span><span>De frente a ti</span></div>
+      <div class="row col"><span>Cámara</span>
+        <div class="seg light" id="cam-choice"><button data-cam="front">Delantera</button><button data-cam="rear">Trasera gran angular</button></div>
+        <small id="cam-help"></small>
+      </div>
       <label class="row" for="i-height"><span>Tu altura</span><span><input id="i-height" type="number" inputmode="numeric" min="120" max="220" value="175"> cm</span></label>
     </div>
     <p class="coach-topic" id="coach-topic"></p>
@@ -51,6 +55,7 @@
   <video id="video" playsinline muted autoplay></video>
   <canvas id="overlay"></canvas>
   <div class="cam-top"><p class="wordmark">Baffy</p><button class="link-btn" id="b-points" aria-pressed="false">Ver puntos</button></div>
+  <p class="cam-info" id="cam-info"></p>
   <div class="cam-center">
     <div id="cam-icon" class="cam-icon" aria-hidden="true"></div>
     <h1 id="cam-title">Preparando la cámara</h1>
@@ -133,6 +138,6 @@
   </div>
 </section>
 
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>

@@ -24,6 +24,9 @@ const ICONS = {
 
 let landmarker = null, stream = null, running = false, lastTs = -1;
 let audio = null, heightCm = 175, swingCount = 0, showPoints = false;
+// Cámara: "front" (pantalla hacia ti, imagen en espejo) o "rear" (trasera en gran angular, solo sonidos).
+let camMode = localStorage.getItem("baffy.cam") === "rear" ? "rear" : "front", mirror = true, camInfo = "";
+const mx = (x) => (mirror ? 1 - x : x);
 
 // ---------- utilidades ----------
 let replayToken = 0;
@@ -49,6 +52,18 @@ function setCam(state, icon, title, sub) {
     $("cam-title").innerHTML = title;
   }
   $("cam-sub").textContent = sub || "";
+  if (camMode === "rear" && running) cue(state === "bad" ? icon : "", sub);
+}
+// Con la cámara trasera no ves la pantalla: cada aviso tiene su sonido y se repite mientras siga.
+// Un grave largo: aléjate. Dos graves: acércate. Tres graves: no te veo o falta luz. Uno medio: sube los brazos.
+const CUES = { up: [[330, 420]], down: [[330, 150], [330, 150]], person: [[330, 120], [330, 120], [330, 120]], sun: [[330, 120], [330, 120], [330, 120]], arms: [[587, 200]] };
+let lastCue = "", lastCueAt = 0;
+function cue(k, sub) {
+  const now = performance.now();
+  if (!k) { if (sub && /no parecía|No he visto|movido|No te he visto/.test(sub) && lastCue !== sub) { lastCue = sub; tone(220, 350); } else if (!sub || !/no parecía|No he visto|movido|No te he visto/.test(sub)) lastCue = ""; return; }
+  if (!CUES[k] || (k === lastCue && now - lastCueAt < 2600)) return;
+  lastCue = k; lastCueAt = now;
+  let t = 0; CUES[k].forEach(([f, ms]) => { setTimeout(() => tone(f, ms), t); t += ms + 110; });
 }
 function setPill(k, ok) {
   document.querySelector(`.pill[data-k="${k}"]`).classList.toggle("ok", !!ok);
@@ -85,7 +100,7 @@ const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 function grab(w = 360) {
   const h = Math.round((video.videoHeight / video.videoWidth) * w) || 640;
   const c = document.createElement("canvas"); c.width = w; c.height = h;
-  const x = c.getContext("2d"); x.translate(w, 0); x.scale(-1, 1); x.drawImage(video, 0, 0, w, h);
+  const x = c.getContext("2d"); if (mirror) { x.translate(w, 0); x.scale(-1, 1); } x.drawImage(video, 0, 0, w, h);
   return c;
 }
 
@@ -117,15 +132,14 @@ $("b-camera").onclick = async () => {
   heightCm = Math.min(220, Math.max(120, Number($("i-height").value) || 175));
   localStorage.setItem("baffy.height", String(heightCm));
   $("setup-msg").textContent = "";
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } },
-    });
-  } catch (e) {
+  try { stream = await openCamera(); }
+  catch (e) {
     $("setup-msg").textContent = "No he podido abrir la cámara. Revisa el permiso de cámara para este sitio en Ajustes.";
     return;
   }
+  mirror = camMode === "front";
+  $("s-cam").classList.toggle("rear", !mirror);
+  if (camMode === "rear") setMode("seguida"); // sin pantalla a la vista, los resultados se miran al final
   video.srcObject = stream;
   await video.play().catch(() => {});
   show("s-cam");
@@ -136,6 +150,45 @@ $("b-camera").onclick = async () => {
   running = true;
   requestAnimationFrame(loop);
 };
+
+// Abre la cámara elegida con el ángulo más abierto que deje el navegador.
+// Delantera: zoom mínimo si el móvil lo permite. Trasera: la lente ultra gran angular si aparece en la lista;
+// si no, la trasera normal con el zoom mínimo (en los iPhone de varias lentes, el mínimo es el gran angular).
+async function openCamera() {
+  const base = { width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } };
+  const md = navigator.mediaDevices;
+  let s = await md.getUserMedia({ audio: false, video: { ...base, facingMode: camMode === "rear" ? "environment" : "user" } });
+  let lens = "";
+  if (camMode === "rear") {
+    try {
+      const cams = (await md.enumerateDevices()).filter((d) => d.kind === "videoinput");
+      const ultra = cams.find((d) => /ultra/i.test(d.label) && !/front|delanter|frontal/i.test(d.label));
+      if (ultra) {
+        const s2 = await md.getUserMedia({ audio: false, video: { ...base, deviceId: { exact: ultra.deviceId } } });
+        s.getTracks().forEach((t) => t.stop()); s = s2; lens = "ultra";
+      }
+    } catch {}
+  }
+  const track = s.getVideoTracks()[0];
+  let zoom = "";
+  try {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.zoom && caps.zoom.min < (track.getSettings().zoom || 1)) { await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] }); }
+    if (caps.zoom) zoom = ` · zoom ${track.getSettings().zoom ?? "?"} (de ${caps.zoom.min} a ${caps.zoom.max})`;
+  } catch {}
+  const st = track.getSettings();
+  camInfo = `${track.label || "cámara"} · ${st.width}×${st.height}${zoom}${lens ? " · lente gran angular" : ""}`;
+  return s;
+}
+document.querySelectorAll("#cam-choice button").forEach((b) => (b.onclick = () => setCamMode(b.dataset.cam)));
+function setCamMode(m) {
+  camMode = m; localStorage.setItem("baffy.cam", m);
+  document.querySelectorAll("#cam-choice button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cam === m)));
+  $("cam-help").textContent = m === "rear"
+    ? "La cámara de atrás abarca más, así que te puedes quedar más cerca. No verás la pantalla: un pitido grave largo es «aléjate», dos graves «acércate», tres «no te veo», uno medio «sube los brazos» y dos agudos «listo»."
+    : "Te ves en la pantalla, en rojo o verde. Abarca menos que la cámara de atrás.";
+}
+setCamMode(camMode);
 
 $("b-stop").onclick = stopAll;
 $("b-results").onclick = () => { if (swings.length) openSummary(); };
@@ -160,6 +213,7 @@ $("b-points").onclick = () => {
   $("s-cam").classList.toggle("points", showPoints);
   $("b-points").setAttribute("aria-pressed", String(showPoints));
   $("b-points").textContent = showPoints ? "Ocultar puntos" : "Ver puntos";
+  $("cam-info").textContent = showPoints ? camInfo : "";
 };
 
 function stopAll() {
@@ -488,7 +542,7 @@ function paint(x, W, H, m, a, gap) {
     x.fillStyle = "#1C1F1A"; x.textBaseline = "middle"; x.fillText(t, px + 8 * u, py + th / 2 + 1);
   };
   if (m.axis === "y") {
-    const y0 = (m.line - m.off) * H, y1 = (m.end.y - m.off) * H, hx = (1 - m.end.x) * W;
+    const y0 = (m.line - m.off) * H, y1 = (m.end.y - m.off) * H, hx = mx(m.end.x) * W;
     x.beginPath(); x.moveTo(0, y0); x.lineTo(W * a, y0); x.stroke();
     if (gap) {
       const left = hx < W / 2, bx = Math.min(W - 16 * u, Math.max(16 * u, hx + (left ? 1 : -1) * W * 0.2)); // la marca, al lado libre de la cabeza
@@ -499,7 +553,7 @@ function paint(x, W, H, m, a, gap) {
       pill(t, bx + (left ? 1 : -1) * W * 0.16, (y0 + y1) / 2);
     }
   } else {
-    const x0 = (1 - m.line) * W, x1 = (1 - m.end.x) * W, hy = m.end.y * H, t0 = H * 0.18, t1 = H * 0.96;
+    const x0 = mx(m.line) * W, x1 = mx(m.end.x) * W, hy = m.end.y * H, t0 = H * 0.18, t1 = H * 0.96;
     x.beginPath(); x.moveTo(x0, t0); x.lineTo(x0, t0 + (t1 - t0) * a); x.stroke();
     if (gap) {
       const by = hy - H * 0.13;
@@ -743,6 +797,6 @@ function mark(canvas, ref, now) {
   x.setLineDash([6, 6]); x.strokeStyle = "rgba(255,255,255,.95)"; x.lineWidth = 2;
   x.beginPath(); x.moveTo(0, ref.y * H); x.lineTo(W, ref.y * H); x.stroke();
   x.setLineDash([]); x.strokeStyle = "#1F4D36"; x.lineWidth = 4;
-  x.beginPath(); x.arc((1 - now.x) * W, now.y * H, r, 0, Math.PI * 2); x.stroke(); // imagen espejada: x → 1 - x
+  x.beginPath(); x.arc(mx(now.x) * W, now.y * H, r, 0, Math.PI * 2); x.stroke();
   return c.toDataURL("image/jpeg", 0.8);
 }
