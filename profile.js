@@ -193,6 +193,23 @@ export function clubSvg(c, { cls = "", draw = false, ink = "#1C1F1A" } = {}) {
   return `<svg class="club ${cls}" viewBox="0 0 120 200" fill="none" stroke="${ink}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P.join("")}</svg>`;
 }
 
+// ---------- imágenes del antes y el después (IndexedDB, solo en este móvil) ----------
+let dbp = null;
+function db() {
+  return (dbp ||= new Promise((ok, no) => { const r = indexedDB.open("baffy-media", 1); r.onupgradeneeded = () => r.result.createObjectStore("img"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }));
+}
+async function mediaGet(key) { try { const d = await db(); return await new Promise((ok) => { const r = d.transaction("img").objectStore("img").get(key); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch { return null; } }
+async function mediaPut(key, val) { try { const d = await db(); await new Promise((ok) => { const t = d.transaction("img", "readwrite"); t.objectStore("img").put(val, key); t.oncomplete = ok; t.onerror = ok; }); } catch {} }
+// Problemas que se están trabajando y se ven desde esta vista: de esos se guarda también la imagen cuando salen bien.
+export function watching(view) {
+  return compute().faults.filter((f) => f.state !== "superado" && f.k !== "tempo" && (VIEW[f.k] === "any" || VIEW[f.k] === view)).map((f) => f.k);
+}
+async function keepMedia(s, entry) {
+  const f = sessionFaults(entry);
+  for (const k of Object.keys(s.before || {})) if (f[k] && f[k].fault && !(await mediaGet(k + ":antes"))) await mediaPut(k + ":antes", { src: s.before[k], date: entry.date });
+  for (const k of Object.keys(s.after || {})) if (f[k] && f[k].checked && !f[k].fault) await mediaPut(k + ":despues", { src: s.after[k], date: entry.date });
+}
+
 // ---------- registrar una sesión (lo llama app.js desde el resumen) ----------
 export function record(s) {
   if (!s || !s.id || !s.n) { const el = $("sum-progress"); if (el) el.hidden = true; return null; }
@@ -203,7 +220,11 @@ export function record(s) {
   if (i >= 0) log[i] = entry; else log.push(entry);
   write("baffy.log", log);
   const p = snapshot(compute(log));
+  const saved = keepMedia(s, entry);
   renderSummaryCard(p, p.points - prevPts);
+  // Si en esta sesión se ha superado algo, se ofrece su antes y después.
+  const done = p.faults.find((f) => f.state === "superado" && f.done === entry.date);
+  if (done) saved.then(() => offerBeforeAfter(done.k, $("sum-progress")));
   const shown = read("baffy.clubs", 0);
   if (p.clubs > shown) { write("baffy.clubs", p.clubs); ceremony(CLUBS[p.clubs - 1], p.clubs); }
   return p;
@@ -284,12 +305,13 @@ export function open(from) {
     <p class="sum-note">Los puntos se ganan practicando y, sobre todo, mejorando. Nunca se pierden.</p></div>
 
   <p class="sum-section">Tus problemas</p>
-  ${p.faults.length ? `<div class="pf-list">${p.faults.map((f) => `<div class="pf-row ${f.state}"><i></i><span><b>${esc(faultName(f.k))}</b><span>${STATE[f.state]}${f.done && f.state === "superado" ? " · " + fecha(f.done) : ""}</span></span></div>`).join("")}</div>` : `<p class="sum-note pad">${p.sessions ? "Todavía no he visto nada que se repita. Con cinco swings o más en una sesión te lo digo." : "Graba tu primera sesión y aquí aparecerá lo que vea."}</p>`}
+  ${p.faults.length ? `<div class="pf-list">${p.faults.map((f) => `<div class="pf-row ${f.state}" data-fault="${f.k}"><i></i><span><b>${esc(faultName(f.k))}</b><span>${STATE[f.state]}${f.done && f.state === "superado" ? " · " + fecha(f.done) : ""}</span></span></div>`).join("")}</div>` : `<p class="sum-note pad">${p.sessions ? "Todavía no he visto nada que se repita. Con cinco swings o más en una sesión te lo digo." : "Graba tu primera sesión y aquí aparecerá lo que vea."}</p>`}
 
   <p class="sum-section">Tus hitos</p>
   ${p.hitos.length ? `<div class="pf-list">${p.hitos.map((h) => `<div class="pf-row hito"><span><b>${esc(h.text)}</b><span>${fecha(h.date)}</span></span></div>`).join("")}</div>` : `<p class="sum-note pad">Aquí se quedan, con su fecha, los días que recordarás.</p>`}
   `;
   $("pf-edit").onclick = () => edit("s-profile");
+  p.faults.filter((f) => f.state === "superado").forEach((f) => offerBeforeAfter(f.k, document.querySelector(`#pf-body .pf-row[data-fault="${f.k}"]`), true));
   document.querySelectorAll("#pf-body .bag-slot.got").forEach((b) => (b.onclick = () => ceremony(CLUBS[+b.dataset.club], +b.dataset.club + 1, true)));
   show("s-profile");
 }
@@ -317,6 +339,76 @@ export function ceremony(c, n, again) {
   el.hidden = false;
   el.querySelectorAll("svg path").forEach((p, i, all) => { p.style.animationDelay = `${(i / all.length) * 2.2}s`; });
   $("cer-ok").onclick = () => { el.hidden = true; el.innerHTML = ""; };
+}
+
+// ---------- el antes y el después ----------
+const PAST = { up: "Subía la cabeza.", down: "Bajaba la cabeza.", tall: "Me colocaba muy de pie.", crouch: "Me colocaba muy agachado.", sway: "Me iba hacia atrás al subir.",
+               close: "Me acercaba a la bola.", hang: "Me quedaba atrás.", turn: "Giraba poco los hombros." };
+async function offerBeforeAfter(k, host, inRow) {
+  if (!host || !PAST[k]) return;
+  const a = await mediaGet(k + ":antes"), d = await mediaGet(k + ":despues");
+  if (!a || !d || host.querySelector(".ba-btn")) return;
+  const b = document.createElement("button");
+  b.className = inRow ? "ba-btn link-btn" : "ba-btn btn small ghost"; b.textContent = inRow ? "Antes y después" : `Has superado un problema. Ver tu antes y después`;
+  b.onclick = () => openBeforeAfter(k, a, d);
+  host.appendChild(b);
+}
+const loadImg = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+const dia = (t) => new Date(t).toLocaleDateString("es-ES", { day: "numeric", month: "long" });
+// Dibuja un momento del vídeo (t de 0 a 1): primero el antes, luego el después, y al final los dos juntos con la frase.
+function paintBA(x, W, H, k, A, D, a, d, t) {
+  const INK = "#1C1F1A", GR = "#1F4D36", MUT = "#5A5D54";
+  const serif = (px, w = 400) => `${w} ${px}px Newsreader, Georgia, serif`, sans = (px, w = 600) => `${w} ${px}px -apple-system, "Helvetica Neue", Arial, sans-serif`;
+  x.fillStyle = "#F6F3EC"; x.fillRect(0, 0, W, H);
+  const cover = (img, X, Y, w, h) => { if (!img) return; const r = Math.max(w / img.width, h / img.height), sw = w / r, sh = h / r; x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, X, Y, w, h); };
+  const label = (txt, X, Y, col) => { x.font = sans(26); const w = x.measureText(txt).width + 36; x.fillStyle = "#FFFDF8"; x.beginPath(); x.roundRect(X, Y, w, 50, 25); x.fill(); x.fillStyle = col; x.fillText(txt, X + 18, Y + 34); };
+  x.textBaseline = "alphabetic"; x.fillStyle = INK; x.font = serif(46, 500); x.fillText("Baffy", 64, 100);
+  if (t < 0.6) {
+    const first = t < 0.3, img = first ? A : D, PW = W - 128, PH = H - 330;
+    cover(img, 64, 140, PW, PH);
+    label(first ? `ANTES · ${dia(a.date)}` : `HOY · ${dia(d.date)}`, 88, 164, first ? INK : GR);
+    x.font = serif(64); x.fillStyle = first ? INK : GR; x.fillText(first ? PAST[k] : "Ya no.", 64, H - 96);
+  } else {
+    const PW = (W - 128 - 16) / 2, PH = PW * 1.5;
+    cover(A, 64, 140, PW, PH); cover(D, 64 + PW + 16, 140, PW, PH);
+    label(`ANTES · ${dia(a.date)}`, 80, 156, INK); label(`HOY · ${dia(d.date)}`, 80 + PW + 16, 156, GR);
+    x.font = serif(84); x.fillStyle = INK; x.fillText(PAST[k], 64, 140 + PH + 130);
+    x.fillStyle = GR; x.fillText("Ya no.", 64, 140 + PH + 230);
+    const pr = read("baffy.profile", {}); x.font = sans(26, 500); x.fillStyle = MUT; x.fillText([pr.name, pr.club].filter(Boolean).join(" · "), 64, H - 70);
+  }
+}
+async function openBeforeAfter(k, a, d) {
+  const el = $("pf-ceremony"), W = 1080, H = 1350;
+  el.innerHTML = `<div class="cer-in ba"><canvas id="ba-canvas" width="${W}" height="${H}"></canvas><div class="btn-row"><button class="btn" id="ba-share">Compartir vídeo</button><button class="btn ghost" id="ba-close">Cerrar</button></div><p class="sum-note" id="ba-note"></p></div>`;
+  el.hidden = false;
+  try { await document.fonts.load("400 84px Newsreader"); await document.fonts.load("500 46px Newsreader"); } catch {}
+  const c = $("ba-canvas"), x = c.getContext("2d"), A = await loadImg(a.src), D = await loadImg(d.src);
+  let alive = true, start = performance.now();
+  const DUR = 6000;
+  const tick = (now) => { if (!alive) return; paintBA(x, W, H, k, A, D, a, d, ((now - start) % DUR) / DUR); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  $("ba-close").onclick = () => { alive = false; el.hidden = true; el.innerHTML = ""; };
+  $("ba-share").onclick = async () => {
+    const b = $("ba-share"); b.disabled = true; b.textContent = "Preparando";
+    let file = null;
+    try {
+      // Graba el lienzo durante una vuelta entera. Si el móvil no sabe grabar, se comparte la imagen final.
+      const type = ["video/mp4", "video/webm;codecs=vp9", "video/webm"].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+      if (type && c.captureStream) {
+        const rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 4e6 }), parts = [];
+        rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+        const stopped = new Promise((ok) => (rec.onstop = ok));
+        start = performance.now(); rec.start(); await new Promise((r) => setTimeout(r, DUR - 80)); rec.stop(); await stopped;
+        if (parts.length) file = new File(parts, "antes-y-despues-baffy." + (type.includes("mp4") ? "mp4" : "webm"), { type: type.split(";")[0] });
+      }
+    } catch {}
+    if (!file) { paintBA(x, W, H, k, A, D, a, d, 0.9); const blob = await new Promise((r) => c.toBlob(r, "image/png")); file = new File([blob], "antes-y-despues-baffy.png", { type: "image/png" }); }
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+      else { const l = document.createElement("a"); l.href = URL.createObjectURL(file); l.download = file.name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); }
+    } catch {}
+    if ($("ba-share")) { b.disabled = false; b.textContent = "Compartir vídeo"; }
+  };
 }
 
 // ---------- la ficha para compartir ----------
@@ -369,4 +461,4 @@ $("pf-share").onclick = async () => {
   b.disabled = false;
 };
 
-window.BaffyProfile = { record, open, compute, ceremony, shareCard, CLUBS, RULES };
+window.BaffyProfile = { record, open, compute, ceremony, shareCard, watching, openBeforeAfter, mediaPut, CLUBS, RULES };

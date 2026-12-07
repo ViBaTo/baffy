@@ -563,6 +563,8 @@ function saveSwing(topF, impF, apexF) {
     return c.toDataURL("image/jpeg", 0.85);
   };
   const stills = {}; Object.keys(FAULTS).forEach((k) => { if (flags[k]) stills[k] = still(M[k]); });
+  // Para el antes y el después del perfil: la misma imagen, con su línea, cuando un problema que se está trabajando sale bien.
+  const after = {}; (window.BaffyProfile?.watching?.(faceOn ? "front" : "side") || []).forEach((k) => { if (!flags[k] && M[k] && M[k].frame.img) after[k] = still(M[k]); });
 
   // Vídeo corto para enseñarlo "como un profesor": de la colocación al momento del fallo.
   const m = M[kind], target = m.frame;
@@ -590,7 +592,7 @@ function saveSwing(topF, impF, apexF) {
   }
 
   const sw = {
-    n: swingCount, id, title, text, ball, short, hint, riseTop, riseImp, clip, flags, vals, stills, faceOn, vs, isBest,
+    n: swingCount, id, title, text, ball, short, hint, riseTop, riseImp, clip, flags, vals, stills, after, faceOn, vs, isBest,
     imgs: [mark(addr.img, addr.head, addr.head), mark(topF.img, addr.head, topF.head), mark(impF.img, addr.head, impF.head)],
   };
   swings.push(sw); updateCount();
@@ -781,7 +783,9 @@ function renderSummary() {
   if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball }].slice(-20)));
   // El perfil (profile.js) lleva la cuenta de todas las sesiones: puntos, bolsa y estado de cada problema.
   window.BaffyProfile?.record({ id: st.id, n, counts: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, swings.filter(isFault[k]).length])),
-    tempo: st.seen.some((f) => f.k === "tempo"), front: swings.filter((s) => s.faceOn).length, side: swings.filter((s) => !s.faceOn).length, ball: ballAnswer });
+    tempo: st.seen.some((f) => f.k === "tempo"), front: swings.filter((s) => s.faceOn).length, side: swings.filter((s) => !s.faceOn).length, ball: ballAnswer,
+    before: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, swings.find((s) => s.stills[k])?.stills[k]]).filter((e) => e[1])),
+    after: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, [...swings].reverse().find((s) => s.after && s.after[k])?.after[k]]).filter((e) => e[1])) });
 
   $("sum-over").textContent = `Tu sesión · ${n} ${n === 1 ? "swing" : "swings"}` + (ballAnswer ? ` · ${BALL_TEXT[ballAnswer]}` : "");
   const top = st.seen[0], F = top && FAULTS[top.k];

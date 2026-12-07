@@ -69,3 +69,10 @@
 @keyframes cer-fade{to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.club.big path{animation:none;stroke-dashoffset:0}.cer-in *{animation:none!important;opacity:1!important}}
 #s-intro #b-profile{color:#fff;align-self:center}
+/* antes y después */
+.cer-in.ba{max-width:420px;gap:12px}
+.cer-in.ba *{opacity:1;animation:none}
+.cer-in.ba canvas{width:100%;height:auto;max-height:68vh;object-fit:contain;border:1px solid var(--line);border-radius:14px;background:var(--iv)}
+.cer-in.ba .btn-row{width:100%;margin-top:0}
+.pf-row{flex-wrap:wrap}
+.pf-row .ba-btn{margin-left:auto;text-decoration:underline;text-underline-offset:3px;color:var(--gr);opacity:1;font-weight:600}
