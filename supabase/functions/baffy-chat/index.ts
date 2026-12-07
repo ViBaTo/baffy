@@ -1,0 +1,4 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { handler } from "./handler.ts";
+
+Deno.serve((req: Request) => handler(req, (k) => Deno.env.get(k)));

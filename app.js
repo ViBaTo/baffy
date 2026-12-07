@@ -777,7 +777,7 @@ function renderSummary() {
   const n = swings.length, st = sessionStats(), straight = ballAnswer === "recta";
   const all = loadSessions().filter((s) => s.id !== sessionId);
   const prev = all[all.length - 1] || null;
-  if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball }].slice(-20)));
+  if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball, vista: swings.filter((s) => s.faceOn).length > n / 2 ? "de frente" : "desde atrás", seen: st.seen.map((f) => ({ k: f.k, count: f.count })) }].slice(-20)));
 
   $("sum-over").textContent = `Tu sesión · ${n} ${n === 1 ? "swing" : "swings"}` + (ballAnswer ? ` · ${BALL_TEXT[ballAnswer]}` : "");
   const top = st.seen[0], F = top && FAULTS[top.k];
@@ -936,3 +936,17 @@ function mark(canvas, ref, now) {
   x.beginPath(); x.arc(mx(now.x) * W, now.y * H, r, 0, Math.PI * 2); x.stroke();
   return c.toDataURL("image/jpeg", 0.8);
 }
+
+// ---------- lo que la conversación con Baffy puede leer (baffy.js) ----------
+// El catálogo de fallos y el detalle de la sesión que está abierta ahora mismo.
+window.BAFFY = {
+  faults: Object.fromEntries(Object.entries(FAULTS).map(([k, f]) => [k, { title: f.title, seen: f.seen, image: f.image, ball: f.ball, drill: f.drill }])),
+  last() {
+    if (!swings.length) return null;
+    const st = sessionStats(), t = st.tempo, cnt = (k) => swings.filter(isFault[k]).length;
+    return { swings: st.n, suficientes: st.enough, bola: st.ball, vistos: st.seen.map((f) => ({ fallo: FAULTS[f.k].seen, veces: f.count })),
+             veces_por_medida: Object.fromEntries(Object.keys(isFault).map((k) => [FAULTS[k] ? FAULTS[k].seen : k, cnt(k)])),
+             ritmo: t ? { subida_s: +(t.up / 1000).toFixed(2), bajada_s: +(t.down / 1000).toFixed(2), relacion: +t.ratio.toFixed(1) } : null,
+             cabeza_fuera_de_su_altura_cm: st.avg };
+  },
+};
