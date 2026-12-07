@@ -91,6 +91,9 @@ function render() {
   $("ask-chips").querySelectorAll("button").forEach((b) => (b.onclick = () => ask(b.textContent)));
   $("ask-empty").hidden = chat.length > 0;
   Object.keys(PARTS).forEach((k) => ($("ask-m-" + k).textContent = planLine(k)));
+  const pr = load("baffy.profile", {}), pg = load("baffy.progress", {});
+  $("ask-m-profile").textContent = [pr.name, pr.hcp != null ? `hándicap ${pr.hcp}` : "", pg.clubs ? `${pg.clubs} de 14 palos` : ""].filter(Boolean).join(" · ");
+  $("b-ask-profile").hidden = !(window.BaffyProfile && window.BaffyProfile.open);
   scrollDown();
 }
 
@@ -204,6 +207,7 @@ const GO = {
   new: newChat,
   swing: () => { close(); goto("s-intro"); $("b-start").click(); },
   semana: () => openSheet("semana"), mes: () => openSheet("mes"), proyeccion: () => openSheet("proyeccion"),
+  profile: () => { closeDrawer(); window.BaffyProfile.open("s-ask"); },
   voice: () => setSpeak(!speak),
   home: () => { back = "s-intro"; close(); },
 };
@@ -218,4 +222,5 @@ $("ask-input").oninput = grow;
 $("ask-input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask($("ask-input").value); } };
 $("b-ask-mic").hidden = !SR; if (SR) $("b-ask-mic").onclick = dictate;
 $("b-ask-voice").hidden = !window.speechSynthesis;
+$("b-ask-profile").hidden = !(window.BaffyProfile && window.BaffyProfile.open);
 $("b-ask-voice").setAttribute("aria-pressed", String(speak)); $("ask-m-voice").textContent = speak ? "Sí" : "No";
