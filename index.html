@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 
@@ -40,6 +40,7 @@
       <div class="row"><span>Vista</span><span>De frente a ti</span></div>
       <label class="row" for="i-height"><span>Tu altura</span><span><input id="i-height" type="number" inputmode="numeric" min="120" max="220" value="175"> cm</span></label>
     </div>
+    <p class="coach-topic" id="coach-topic"></p>
     <p class="note" id="setup-msg"></p>
     <button class="btn" id="b-camera">Estoy listo</button>
   </div>
@@ -82,6 +83,7 @@
     <h1 id="r-title"></h1>
     <p class="text big" id="r-text"></p>
     <p class="ballfx" id="r-ball"></p>
+    <div class="vs" id="r-vs"></div>
     <div class="hint" id="r-hint"></div>
     <div class="btn-row">
       <button class="btn" id="b-again">Otro swing</button>
@@ -102,6 +104,7 @@
   <div id="sum-drills"></div>
   <div class="sum-card" id="sum-stats"></div>
   <div class="sum-pair" id="sum-pair"></div>
+  <div class="sum-card" id="sum-coach"></div>
   <p class="sum-section" id="sum-all">Todos los swings</p>
   <div id="sum-list" class="sum-list"></div>
   <div class="btn-row sticky">
@@ -120,6 +123,16 @@
   <button class="link-btn quiet" id="b-noball">He practicado sin bola</button>
 </section>
 
-<script type="module" src="app.js?v=8"></script>
+<!-- 7. Hoja para el profesor -->
+<section id="s-sheet" class="screen">
+  <div id="sheet-body"></div>
+  <p class="sum-section">Lo que dice tu profesor</p>
+  <textarea id="coach-note" rows="4" placeholder="Apunta aquí lo que te diga. Será el tema de tu próxima sesión."></textarea>
+  <div class="btn-row sticky">
+    <button class="btn" id="b-sheet-save">Guardar y volver</button>
+  </div>
+</section>
+
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>

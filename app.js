@@ -96,6 +96,7 @@ $("b-start").onclick = () => {
   const saved = localStorage.getItem("baffy.height");
   if (saved) $("i-height").value = saved;
   show("s-setup");
+  showCoachTopic();
   initModel(); // empieza a descargar el modelo mientras lee
 };
 
@@ -177,7 +178,7 @@ let swings = [], mode = "uno", fpsAvg = 0, lastFrameTs = 0, sessionId = 0;
 function resetSession() {
   phase = "checks"; clubOkAt = 0; lastLightAt = 0; lightOk = true; okSince = 0;
   ["body", "light", "club"].forEach((k) => setPill(k, false));
-  swings = []; swingCount = 0; sessionId = Date.now(); ballAnswer = null; ballAskedAt = 0; chosen = null; updateCount(); setMode(mode);
+  swings = []; swingCount = 0; sessionId = Date.now(); ballAnswer = null; ballAskedAt = 0; chosen = null; ballLog = []; updateCount(); setMode(mode);
   resetSwing();
 }
 function resetSwing() {
@@ -304,7 +305,8 @@ function track(lm, ts) {
         addr = {
           headY: addrBuf.reduce((s, f) => s + f.headY, 0) / n,
           bodyH: addrBuf.reduce((s, f) => s + f.bodyH, 0) / n,
-          ts, head: { x: head.x, y: head.y }, hipX: hip.x, torso,
+          ts, head: { x: head.x, y: head.y }, hipX: hip.x, hip: { x: hip.x, y: hip.y }, torso,
+          shW: (Math.abs(lm[L_SH].x - lm[R_SH].x) * ((video.videoWidth || 9) / (video.videoHeight || 16))) / torso,
           img: fresh ? grab(300) : addr.img, imgTs: fresh ? ts : addr.imgTs,
         };
       }
@@ -320,7 +322,7 @@ function track(lm, ts) {
   }
 
   // Dentro del swing: guardamos cada imagen con sus medidas.
-  const f = { ts, head, handsY: hands ? hands.y : null, handsX: hands ? hands.x : null, hipX: hip.x, torso, img: frames.length < 90 ? grab(300) : null };
+  const f = { ts, head, handsY: hands ? hands.y : null, handsX: hands ? hands.x : null, hipX: hip.x, hipY: hip.y, torso, img: frames.length < 90 ? grab(300) : null };
   frames.push(f);
   if (hands) maxApart = Math.max(maxApart, handsApart(lm));
 
@@ -367,12 +369,20 @@ function notASwing(why) {
 
 // ---------- resultado ----------
 // Lo que Baffy sabe ver hoy y cómo lo dice (textos del documento "Cómo lo dice Baffy"; sin validar por un profesor).
-const UP_CM = 5, DOWN_CM = -8, MIN_SWINGS = 5;
+// El orden es la prioridad. Los de cadera solo cuentan con la vista de frente.
+// Umbrales de cadera PROVISIONALES (sin vídeo de frente válido para calibrarlos): la cadera se mide en "troncos"
+// (hombros a cadera ≈ 29 % de la altura): irse atrás = más de 0,15 troncos (unos 7 cm) lejos del objetivo arriba del swing;
+// quedarse atrás = en el golpe la cadera no ha pasado ni 0,02 troncos (1 cm) hacia el objetivo.
+const UP_CM = 5, DOWN_CM = -8, SWAY = 0.15, HANG = 0.02, FACE_ON = 0.5, MIN_SWINGS = 5;
 const FAULTS = {
-  up: { title: "Quédate abajo", seen: "Subes la cabeza", image: "El techo bajo. Hay un techo justo encima de tu gorra. Golpea sin tocarlo.",
+  up: { title: "Quédate abajo", seen: "Subes la cabeza", tech: "loss of posture", image: "El techo bajo. Hay un techo justo encima de tu gorra. Golpea sin tocarlo.",
         ball: "Tocas la bola por arriba y sale rasa.", drill: "Una silla detrás, rozándote. Haz el swing sin separarte de ella. 10 veces sin bola, luego 10 con bola.", fits: "suelo" },
-  down: { title: "Mantente alto", seen: "Bajas la cabeza", image: "El hilo. Un hilo tira de tu gorra hacia arriba durante todo el swing.",
+  down: { title: "Mantente alto", seen: "Bajas la cabeza", tech: "dipping", image: "El hilo. Un hilo tira de tu gorra hacia arriba durante todo el swing.",
           ball: "Das al suelo antes que a la bola.", drill: "De espaldas al sol, mira tu sombra: la cabeza no baja. 10 medios swings.", fits: null },
+  sway: { title: "Gira, no te vayas", seen: "Te vas hacia atrás al subir", tech: "sway", image: "El barril. Giras dentro de un barril sin tocar las paredes.",
+          ball: "Un golpe bueno y uno malo, sin saber por qué.", drill: "El cesto de bolas pegado por fuera del pie derecho. Sube sin que la rodilla lo toque.", fits: null },
+  hang: { title: "Acaba en el pie izquierdo", seen: "Te quedas atrás", tech: "hanging back", image: "La lata. Al bajar, aplasta una lata con el pie izquierdo.",
+          ball: "Golpes al suelo y bolas flojas.", drill: "Pies juntos; al bajar, da un paso hacia el objetivo y golpea. Termina con el talón derecho arriba, tres segundos.", fits: "suelo" },
 };
 const fmt = (v) => (v > 0 ? `+${v}` : `${v}`) + " cm";
 
@@ -382,34 +392,72 @@ function saveSwing(topF, impF) {
   const riseImp = cm(addr.headY - impF.head.y);
   const up = Math.max(riseTop, riseImp), down = Math.min(riseTop, riseImp);
 
-  // Una sola idea por swing: titular, imagen para sentirlo y qué le pasa a la bola.
-  const kind = up >= UP_CM ? "up" : down <= DOWN_CM ? "down" : "ok";
+  // Cadera a los lados, solo de frente. El objetivo queda al lado contrario de donde suben las manos.
+  const ar = (video.videoWidth || 9) / (video.videoHeight || 16);
+  const faceOn = addr.shW > FACE_ON;
+  const dir = -Math.sign(topF.handsX - topF.hipX) || 1;
+  const toTarget = (f) => (((f.hipX - addr.hipX) * ar) / addr.torso) * dir; // en troncos; positivo = hacia el objetivo
+  const hipCm = (v) => Math.round(v * 0.29 * heightCm);
+  const swayV = faceOn ? toTarget(topF) : 0, hangV = faceOn ? toTarget(impF) : 1;
+  const flags = { up: up >= UP_CM, down: up < UP_CM && down <= DOWN_CM, sway: faceOn && swayV <= -SWAY, hang: faceOn && hangV <= HANG };
+  const vals = { up, down, sway: hipCm(-swayV), hang: hipCm(hangV) };
+
+  // Una sola idea por swing: la primera por prioridad.
+  const kind = Object.keys(FAULTS).find((k) => flags[k]) || "ok";
   const F = FAULTS[kind];
   const title = F ? F.title + "." : "Cabeza quieta.";
   const text = F ? F.image : "Tu cabeza se queda a la misma altura de principio a fin. Eso es lo que buscamos.";
   const ball = F ? F.ball : "";
-  const short = kind === "up" ? `Subes ${fmt(up)}` : kind === "down" ? `Bajas ${fmt(down)}` : "Cabeza quieta";
+  const short = { up: `Subes ${fmt(up)}`, down: `Bajas ${fmt(down)}`, sway: `Te vas atrás ${vals.sway} cm`, hang: "Te quedas atrás", ok: "Cabeza quieta" }[kind];
   const fps = Math.round(fpsAvg);
   const hint = (fps && fps < 14
     ? `Tu móvil está analizando unas ${fps} imágenes por segundo, así que la imagen del golpe puede ir un pelín adelantada o atrasada. `
     : "") + "Prueba técnica: la medida es aproximada. Si el vídeo no se para justo donde dice, dímelo.";
 
+  // La línea y la marca de cada cosa: de la cabeza (horizontal) o de la cadera (vertical), arriba o en el golpe.
+  const headM = (f, r) => ({ axis: "y", line: addr.head.y, off: 0.09 * addr.bodyH, end: { x: f.head.x, y: f.head.y }, cm: r, frame: f });
+  const hipM = (f, v) => ({ axis: "x", line: addr.hip.x, off: 0, end: { x: f.hipX, y: f.hipY }, cm: v, frame: f });
+  const headAtTop = flags.up ? riseTop > riseImp : flags.down ? riseTop < riseImp : false;
+  const M = {
+    up: headAtTop ? headM(topF, riseTop) : headM(impF, riseImp), down: headAtTop ? headM(topF, riseTop) : headM(impF, riseImp),
+    sway: hipM(topF, vals.sway), hang: hipM(impF, vals.hang), ok: headM(impF, riseImp),
+  };
+  const LABEL = { up: (m) => `Aquí has subido ${m.cm} cm`, down: (m) => `Aquí has bajado ${-m.cm} cm`, sway: (m) => `Aquí te has ido ${m.cm} cm atrás`,
+                  hang: () => "Aquí tu cadera sigue donde empezó", ok: () => "Tu cabeza sigue a su altura" };
+  const still = (m) => {
+    if (!m.frame.img) return "";
+    const c = document.createElement("canvas"); c.width = m.frame.img.width; c.height = m.frame.img.height;
+    const x = c.getContext("2d"); x.drawImage(m.frame.img, 0, 0); paint(x, c.width, c.height, m, 1, true);
+    return c.toDataURL("image/jpeg", 0.7);
+  };
+  const stills = {}; Object.keys(FAULTS).forEach((k) => { if (flags[k]) stills[k] = still(M[k]); });
+
   // Vídeo corto para enseñarlo "como un profesor": de la colocación al momento del fallo.
-  const atTop = kind === "up" ? riseTop > riseImp : kind === "down" ? riseTop < riseImp : false;
-  const target = atTop ? topF : impF, delta = atTop ? riseTop : riseImp;
+  const m = M[kind], target = m.frame;
   let seq = [...pre, ...frames].filter((f) => f.img && f.ts <= target.ts);
   if (seq.length > 28) { const k = seq.length / 28; seq = Array.from({ length: 28 }, (_, i) => seq[Math.min(seq.length - 1, Math.round((i + 1) * k) - 1)]); }
   const clip = addr.img && seq.length ? {
     addrSrc: addr.img.toDataURL("image/jpeg", 0.7),
     frames: seq.map((f) => ({ src: f.img.toDataURL("image/jpeg", 0.6), ts: f.ts })),
-    lineY: addr.head.y, off: 0.09 * addr.bodyH, end: { x: target.head.x, y: target.head.y }, cm: delta,
-    label: kind === "up" ? `Aquí has subido ${delta} cm` : kind === "down" ? `Aquí has bajado ${-delta} cm` : "Tu cabeza sigue a su altura",
-    gap: kind !== "ok",
+    axis: m.axis, line: m.line, off: m.off, end: m.end, cm: m.cm, label: LABEL[kind](m), gap: kind !== "ok",
   } : null;
 
+  // Tu mejor swing: se guarda parado arriba y en el golpe, con cada línea, para ponerlo al lado de los siguientes.
   swingCount++;
+  const id = `${sessionId}-${swingCount}`, view = faceOn ? "front" : "side", vsKey = `${m.axis}-${target === topF ? "top" : "imp"}`;
+  const score = dev({ riseTop, riseImp }) + 100 * Object.values(flags).filter(Boolean).length;
+  const best = loadBest(), old = best[view];
+  const vs = old && old.id !== id && old.stills[vsKey] ? { src: old.stills[vsKey], mine: stills[kind] || still(m) } : null;
+  let isBest = false;
+  if (!old || score < old.score) {
+    isBest = !!old;
+    best[view] = { id, score, date: Date.now(), stills: { "y-top": still(headM(topF, riseTop)), "y-imp": still(headM(impF, riseImp)),
+      ...(faceOn ? { "x-top": still(hipM(topF, vals.sway)), "x-imp": still(hipM(impF, vals.hang)) } : {}) } };
+    try { localStorage.setItem("baffy.best", JSON.stringify(best)); } catch {}
+  }
+
   const sw = {
-    n: swingCount, title, text, ball, short, hint, riseTop, riseImp, clip,
+    n: swingCount, id, title, text, ball, short, hint, riseTop, riseImp, clip, flags, vals, stills, faceOn, vs, isBest,
     imgs: [mark(addr.img, addr.head, addr.head), mark(topF.img, addr.head, topF.head), mark(impF.img, addr.head, impF.head)],
   };
   swings.push(sw); updateCount();
@@ -418,6 +466,46 @@ function saveSwing(topF, impF) {
   if (mode === "uno") { running = false; tone(784, 160); showDetail(sw); }
   else { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Listo.<br>Haz tu swing", `Swing ${sw.n} guardado`); }
 }
+function loadBest() { try { return JSON.parse(localStorage.getItem("baffy.best") || "{}"); } catch { return {}; } }
+
+// Pinta la línea de referencia (a = cuánto de ella, de 0 a 1) y, si gap, la marca del hueco con su medida.
+// axis "y": línea horizontal sobre la cabeza. axis "x": línea vertical en la cadera. La imagen está espejada.
+function paint(x, W, H, m, a, gap) {
+  const u = W / 300;
+  x.save(); x.globalAlpha = Math.min(1, a * 1.5); x.strokeStyle = "#F6F3EC"; x.lineWidth = 2.5 * u; x.setLineDash([7 * u, 6 * u]);
+  const pill = (t, cx, cy) => {
+    x.font = `600 ${Math.round(W * 0.055)}px -apple-system, system-ui, sans-serif`;
+    const tw = ((x.measureText(t) || {}).width || 40) + 16 * u, th = W * 0.085;
+    const px = Math.min(W - tw - 4, Math.max(4, cx - tw / 2)), py = Math.min(H - th - 4, Math.max(4, cy - th / 2));
+    x.fillStyle = "#F6F3EC"; x.beginPath(); x.roundRect ? x.roundRect(px, py, tw, th, th / 2) : x.rect(px, py, tw, th); x.fill();
+    x.fillStyle = "#1C1F1A"; x.textBaseline = "middle"; x.fillText(t, px + 8 * u, py + th / 2 + 1);
+  };
+  if (m.axis === "y") {
+    const y0 = (m.line - m.off) * H, y1 = (m.end.y - m.off) * H, hx = (1 - m.end.x) * W;
+    x.beginPath(); x.moveTo(0, y0); x.lineTo(W * a, y0); x.stroke();
+    if (gap) {
+      const left = hx < W / 2, bx = Math.min(W - 16 * u, Math.max(16 * u, hx + (left ? 1 : -1) * W * 0.2)); // la marca, al lado libre de la cabeza
+      x.setLineDash([]); x.lineWidth = 3 * u;
+      x.beginPath(); x.moveTo(hx - W * 0.16, y1); x.lineTo(hx + W * 0.16, y1); x.stroke();
+      x.beginPath(); x.moveTo(bx, y0); x.lineTo(bx, y1); x.moveTo(bx - 6 * u, y0); x.lineTo(bx + 6 * u, y0); x.moveTo(bx - 6 * u, y1); x.lineTo(bx + 6 * u, y1); x.stroke();
+      const t = (m.cm > 0 ? "+" : m.cm < 0 ? "−" : "") + Math.abs(m.cm) + " cm";
+      pill(t, bx + (left ? 1 : -1) * W * 0.16, (y0 + y1) / 2);
+    }
+  } else {
+    const x0 = (1 - m.line) * W, x1 = (1 - m.end.x) * W, hy = m.end.y * H, t0 = H * 0.18, t1 = H * 0.96;
+    x.beginPath(); x.moveTo(x0, t0); x.lineTo(x0, t0 + (t1 - t0) * a); x.stroke();
+    if (gap) {
+      const by = hy - H * 0.13;
+      x.setLineDash([]); x.lineWidth = 3 * u;
+      x.beginPath(); x.moveTo(x1, hy - H * 0.09); x.lineTo(x1, hy + H * 0.09); x.stroke();
+      if (Math.abs(x1 - x0) > 5 * u) {
+        x.beginPath(); x.moveTo(x0, by); x.lineTo(x1, by); x.moveTo(x0, by - 6 * u); x.lineTo(x0, by + 6 * u); x.moveTo(x1, by - 6 * u); x.lineTo(x1, by + 6 * u); x.stroke();
+        pill(Math.abs(m.cm) + " cm", (x0 + x1) / 2, by - H * 0.045);
+      }
+    }
+  }
+  x.restore();
+}
 
 function showDetail(sw) {
   $("r-over").textContent = `Swing ${sw.n}`;
@@ -425,6 +513,9 @@ function showDetail(sw) {
   $("r-text").textContent = sw.text;
   $("r-ball").textContent = sw.ball || "";
   $("r-hint").textContent = sw.hint;
+  $("r-vs").innerHTML = sw.vs && sw.vs.mine
+    ? `<figure><figcaption>Este swing</figcaption><img alt="" src="${sw.vs.mine}"></figure><figure><figcaption>Tu mejor swing</figcaption><img alt="" src="${sw.vs.src}"></figure>`
+    : sw.isBest ? `<p class="vs-best">Este es tu mejor swing hasta ahora. Lo guardo para compararlo con los siguientes.</p>` : "";
   $("b-replay").onclick = () => playClip(sw);
   show("s-result");
   $("s-result").scrollTop = 0;
@@ -445,26 +536,7 @@ async function playClip(sw) {
   const [first, ...imgs] = await Promise.all([cl.addrSrc, ...cl.frames.map((f) => f.src)].map(load));
   if (!alive() || !first) { if (alive()) scr.classList.add("reveal"); return; }
   const W = (c.width = first.width), H = (c.height = first.height);
-  const y0 = (cl.lineY - cl.off) * H, y1 = (cl.end.y - cl.off) * H, hx = (1 - cl.end.x) * W; // imagen espejada
-  const draw = (img, a, gap) => {
-    if (img) x.drawImage(img, 0, 0, W, H);
-    x.save();
-    x.globalAlpha = a; x.strokeStyle = "#F6F3EC"; x.lineWidth = 2.5; x.setLineDash([7, 6]);
-    x.beginPath(); x.moveTo(0, y0); x.lineTo(W * a, y0); x.stroke(); // la línea se dibuja de izquierda a derecha
-    if (gap) {
-      const bx = Math.min(W - 16, Math.max(16, hx + (hx < W / 2 ? 1 : -1) * W * 0.2)); // la marca, al lado libre de la cabeza
-      x.setLineDash([]); x.lineWidth = 3;
-      x.beginPath(); x.moveTo(hx - W * 0.16, y1); x.lineTo(hx + W * 0.16, y1); x.stroke();
-      x.beginPath(); x.moveTo(bx, y0); x.lineTo(bx, y1); x.moveTo(bx - 6, y0); x.lineTo(bx + 6, y0); x.moveTo(bx - 6, y1); x.lineTo(bx + 6, y1); x.stroke();
-      const t = (cl.cm > 0 ? "+" : "−") + Math.abs(cl.cm) + " cm";
-      x.font = `600 ${Math.round(W * 0.055)}px -apple-system, system-ui, sans-serif`;
-      const tw = x.measureText(t).width + 16, th = W * 0.085, left = bx < W / 2;
-      const px = left ? bx + 10 : bx - 10 - tw, py = Math.min(H - th - 4, Math.max(4, (y0 + y1) / 2 - th / 2));
-      x.fillStyle = "#F6F3EC"; x.beginPath(); x.roundRect ? x.roundRect(px, py, tw, th, th / 2) : x.rect(px, py, tw, th); x.fill();
-      x.fillStyle = "#1C1F1A"; x.textBaseline = "middle"; x.fillText(t, px + 8, py + th / 2 + 1);
-    }
-    x.restore();
-  };
+  const draw = (img, a, gap) => { if (img) x.drawImage(img, 0, 0, W, H); if (a > 0) paint(x, W, H, cl, a, gap); };
   // 1. Colocación: aparece la línea.
   draw(first, 0); await wait(350); if (!alive()) return;
   cap("Aquí empiezas");
@@ -482,14 +554,15 @@ async function playClip(sw) {
   await wait(350); if (!alive()) return;
   draw(imgs[imgs.length - 1], 1, cl.gap); cap(cl.label);
   await wait(1500); if (!alive()) return;
-  // 4. La frase y el ejercicio.
+  // 4. La frase, y al lado tu mejor swing parado en el mismo momento.
   scr.classList.add("reveal"); $("b-replay").hidden = false;
 }
 
 // ---------- resumen de la sesión ----------
 // Pregunta de la bola → una idea arriba → lista de lo visto (hasta tres, la recomendada primero) → ejercicio de lo elegido.
 const dev = (s) => Math.max(Math.abs(s.riseTop), Math.abs(s.riseImp)); // cuánto se mueve la cabeza
-const isFault = { up: (s) => Math.max(s.riseTop, s.riseImp) >= UP_CM, down: (s) => Math.min(s.riseTop, s.riseImp) <= DOWN_CM };
+const isFault = Object.fromEntries(Object.keys(FAULTS).map((k) => [k, (s) => !!(s.flags && s.flags[k])]));
+let ballLog = [];
 let ballAnswer = null, ballAskedAt = 0, chosen = null;
 
 const BALLS = [
@@ -503,7 +576,7 @@ const BALL_TEXT = { recta: "bola recta", derecha: "bola a la derecha", izquierda
 $("ball-grid").innerHTML = BALLS.map(([k, t, p]) => `<button data-ball="${k}"><svg viewBox="0 0 84 64" fill="none" stroke="#1F4D36" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>${t}</button>`).join("");
 document.querySelectorAll("#ball-grid button").forEach((b) => (b.onclick = () => answerBall(b.dataset.ball)));
 $("b-noball").onclick = () => answerBall(null);
-function answerBall(k) { ballAnswer = k; ballAskedAt = swings.length; renderSummary(); }
+function answerBall(k) { ballLog.push({ k, from: ballAskedAt, to: swings.length }); ballAnswer = k; ballAskedAt = swings.length; renderSummary(); }
 
 function sessionStats() {
   const n = swings.length, enough = n >= MIN_SWINGS;
@@ -561,9 +634,10 @@ function renderSummary() {
   }).join("") : "";
 
   // Hoy frente a la vez anterior.
-  const lab = (k) => (k === "down" ? "Bajas la cabeza" : k === "ok" ? "Cabeza quieta" : "Subes la cabeza");
+  const lab = (k) => (FAULTS[k] ? FAULTS[k].seen : k === "ok" ? "Cabeza quieta" : "Subes la cabeza");
   const count = (s) => (s.kind === "ok" ? `${s.n - (s.bad || 0)} de ${s.n}` : `${s.bad} de ${s.n}`);
   const quiet = swings.filter((s) => !isFault.up(s) && !isFault.down(s)).length;
+
   const now = st.kind === "ok" ? { kind: "ok", n, bad: n - quiet } : st;
   let note = "";
   if (prev && n) {
@@ -571,10 +645,20 @@ function renderSummary() {
       : st.avg > prev.avg + 1 ? `Tu cabeza se mueve algo más que la vez anterior: ${st.avg} cm de media frente a ${prev.avg}.`
       : `Tu cabeza se mueve igual que la vez anterior, unos ${st.avg} cm de media.`;
   } else if (n) note = `De media tu cabeza se mueve unos ${st.avg} cm. La próxima vez lo compararé con hoy.`;
+  lastNote = note;
   $("sum-stats").style.display = n ? "" : "none";
   $("sum-stats").innerHTML = `<div class="sum-stats"><div class="now"><small>Hoy</small><b>${count(now)}</b><span>${lab(now.kind)}</span></div>` +
     (prev ? `<div class="prev"><small>La vez anterior</small><b>${count(prev)}</b><span>${lab(prev.kind)}</span></div>` : "") +
     `</div><p class="sum-note">${note}</p>`;
+
+  // Profesor: se pregunta una vez, después del primer análisis. Si tiene, hoja para la clase.
+  const coach = localStorage.getItem("baffy.coach");
+  $("sum-coach").style.display = n ? "" : "none";
+  $("sum-coach").innerHTML = coach === "si" ? `<p class="sum-drill-title">Hoja para tu profesor</p><p class="sum-note">Todo lo de hoy en una pantalla, para enseñársela en clase.</p><button class="btn small" id="b-sheet">Ver la hoja</button>`
+    : coach === "no" ? "" : `<p class="sum-drill-title">¿Tienes profesor?</p><p class="sum-note">Si tienes, te preparo una hoja con lo de hoy para enseñársela en clase.</p><div class="btn-row"><button class="btn small" data-coach="si">Sí</button><button class="btn small ghost" data-coach="no">No</button></div>`;
+  if (coach === "no") $("sum-coach").style.display = "none";
+  document.querySelectorAll("#sum-coach [data-coach]").forEach((b) => (b.onclick = () => { localStorage.setItem("baffy.coach", b.dataset.coach); renderSummary(); }));
+  if ($("b-sheet")) $("b-sheet").onclick = openSheet;
 
   // Mejor y peor swing, lado a lado.
   const pair = $("sum-pair"); pair.innerHTML = "";
@@ -601,6 +685,46 @@ function renderSummary() {
   const keep = $("s-summary").classList.contains("active") ? $("s-summary").scrollTop : 0;
   show("s-summary");
   $("s-summary").scrollTop = keep;
+}
+
+// ---------- hoja para el profesor ----------
+// Una pantalla por sesión para enseñarla en clase: qué vio Baffy, la bola, qué se practicó, cómo va, y lo que diga el profesor.
+let lastNote = "";
+function openSheet() {
+  const n = swings.length, st = sessionStats();
+  const front = swings.filter((s) => s.faceOn).length > n / 2;
+  const date = new Date().toLocaleDateString("es-ES", { day: "numeric", month: "long" });
+  const unit = { up: (v) => `Media: sube ${v} cm`, down: (v) => `Media: baja ${-v} cm`, sway: (v) => `Media: ${v} cm hacia atrás`, hang: () => "La cadera no pasa de donde empezó" };
+  const seen = st.seen.map((f) => {
+    const X = FAULTS[f.k], hit = swings.filter(isFault[f.k]);
+    const worst = [...hit].sort((a, b) => (f.k === "down" || f.k === "hang" ? a.vals[f.k] - b.vals[f.k] : b.vals[f.k] - a.vals[f.k]))[0];
+    const avg = Math.round(hit.reduce((t, s) => t + s.vals[f.k], 0) / hit.length);
+    return `<div class="sheet-item">${worst.stills[f.k] ? `<img alt="" src="${worst.stills[f.k]}">` : ""}<div><b>${X.seen}</b><i>${X.tech}</i><span>En ${f.count} de ${n} swings. ${unit[f.k](avg)}.</span><span>Imagen: swing ${worst.n}.</span></div></div>`;
+  }).join("");
+  const balls = ballLog.length ? ballLog.map((b, i) => `<li>Bloque ${i + 1} (${b.to - b.from} swings): ${b.k ? BALL_TEXT[b.k] : "sin bola"}.</li>`).join("") : "<li>Sin respuesta.</li>";
+  const drills = st.seen.filter((f) => (chosen || []).includes(f.k)).map((f) => `<li><b>${FAULTS[f.k].title}.</b> ${FAULTS[f.k].drill}</li>`).join("");
+  $("sheet-body").innerHTML = `
+    <div class="sum-head"><p class="over">Hoja para la clase</p><h1>Sesión del ${date}</h1>
+    <p class="lead">${n} ${n === 1 ? "swing" : "swings"} · vista ${front ? "de frente" : "de lado"}</p></div>
+    <p class="sum-section">Qué vio Baffy</p>
+    ${seen || `<div class="sum-card"><p class="sum-note" style="margin:0">${st.enough ? "Nada que se repita en más de la mitad de los swings." : `Con menos de ${MIN_SWINGS} swings Baffy no afirma nada.`}</p></div>`}
+    <p class="sheet-small">Baffy mide la altura de la cabeza y, con la vista de frente, si la cadera se va a los lados. Las medidas son aproximadas.</p>
+    <p class="sum-section">Cómo salió la bola</p><ul class="sheet-list">${balls}</ul>
+    <p class="sum-section">Qué se practicó</p><ul class="sheet-list">${drills || "<li>Ningún ejercicio elegido.</li>"}</ul>
+    <p class="sum-section">Cómo va</p><ul class="sheet-list"><li>${lastNote || "Primera sesión guardada."}</li></ul>`;
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem("baffy.coachNote") || "{}"); } catch {}
+  $("coach-note").value = saved.text || "";
+  show("s-sheet"); $("s-sheet").scrollTop = 0;
+}
+$("b-sheet-save").onclick = () => {
+  const text = $("coach-note").value.trim();
+  if (text) localStorage.setItem("baffy.coachNote", JSON.stringify({ text, date: Date.now() })); else localStorage.removeItem("baffy.coachNote");
+  renderSummary();
+};
+// Lo que dijo el profesor es el tema de la siguiente sesión: se recuerda antes de empezar.
+function showCoachTopic() {
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem("baffy.coachNote") || "{}"); } catch {}
+  $("coach-topic").textContent = saved.text ? `Tema de hoy, de tu profesor: «${saved.text}»` : "";
 }
 
 // Dibuja sobre la imagen la altura inicial de la cabeza (línea) y dónde está ahora (círculo).
