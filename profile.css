@@ -1,0 +1,78 @@
+/* Baffy · perfil */
+.profile{overflow-y:auto;-webkit-overflow-scrolling:touch}
+.profile>*{flex-shrink:0}
+.ficha{background:var(--card);border:1px solid var(--ink);border-radius:6px;padding:20px 22px 12px;margin-top:8px;position:relative;box-shadow:0 0 0 4px var(--iv),0 0 0 5px #B9B19F}
+.ficha-top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:16px}
+.ficha-top span:first-child{font-family:var(--serif);font-size:20px;font-weight:500}
+.ficha-top span:last-child{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+.ficha h1{font-size:30px}
+.ficha-club{margin:4px 0 0;font-size:14px;color:var(--mut)}
+.ficha-hcp{display:flex;gap:14px;margin-top:20px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0}
+.ficha-hcp div{flex:1}
+.ficha-hcp div+div{border-left:1px solid var(--line);padding-left:14px}
+.ficha-hcp small{display:block;font-size:12px;font-weight:600;color:var(--mut)}
+.ficha-hcp b{display:block;font-family:var(--serif);font-weight:400;font-size:56px;line-height:1.05;letter-spacing:-.02em;margin-top:4px}
+.ficha-hcp .now small,.ficha-hcp .now b{color:var(--gr)}
+.ficha-line{margin:12px 0 0;font-size:15px;line-height:1.4}
+.ficha-warn{margin:8px 0 0;font-size:14px;line-height:1.4;color:var(--red)}
+.ficha-foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:var(--mut)}
+.ficha-foot .link-btn{text-decoration:underline;text-underline-offset:3px}
+.pf-three{display:flex;gap:10px;margin-top:14px}
+.pf-three div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 12px}
+.pf-three b{display:block;font-family:var(--serif);font-weight:400;font-size:34px;line-height:1}
+.pf-three span{display:block;font-size:12px;color:var(--mut);margin-top:6px;line-height:1.25}
+.bag{display:grid;grid-template-columns:repeat(7,1fr);gap:6px 2px;margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 8px 10px}
+.bag-slot{border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--ink);font:inherit;min-width:0}
+.bag-slot .club{width:100%;height:auto;opacity:.16}
+.bag-slot.got{cursor:pointer}
+.bag-slot.got .club{opacity:1}
+.bag-slot span{font-size:9px;line-height:1.1;min-height:20px;text-align:center;color:var(--mut)}
+.bag-slot.got span{color:var(--ink);font-weight:600}
+.pf-bar{height:6px;border-radius:3px;background:#E3DDCF;overflow:hidden}
+.pf-bar i{display:block;height:100%;background:var(--gr);border-radius:3px}
+.pf-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.pf-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 16px}
+.pf-row>i{flex:none;width:12px;height:12px;border-radius:50%;border:1.5px solid #B9B19F}
+.pf-row.trabajando>i,.pf-row.vuelto>i{border-color:var(--red);background:var(--red)}
+.pf-row.mejorando>i{border-color:var(--gr);background:linear-gradient(90deg,var(--gr) 50%,transparent 50%)}
+.pf-row.superado>i{border-color:var(--gr);background:var(--gr)}
+.pf-row>span{display:flex;flex-direction:column;gap:2px;font-size:15px}
+.pf-row>span>b{font-weight:600}
+.pf-row>span>span{font-size:13px;color:var(--mut)}
+.pf-row.hito b{font-family:var(--serif);font-weight:500;font-size:17px}
+.sum-note.pad{padding:0 4px}
+.sum-note b{color:var(--ink)}
+.pf-sumrow{display:flex;gap:14px;margin-top:8px}
+.pf-sumrow div{flex:1}
+.pf-sumrow b{display:block;font-size:24px;font-weight:600;letter-spacing:-.02em}
+.pf-sumrow span{font-size:12px;color:var(--mut)}
+.pf-sum .btn{margin-top:12px}
+.pf-form{display:flex;flex-direction:column;gap:14px;margin-top:12px;padding:0 4px;flex-shrink:0}
+.pf-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--mut)}
+.pf-form input,.pf-form select{font:inherit;font-size:17px;font-weight:400;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;min-height:50px;-webkit-appearance:none;appearance:none}
+.pf-form small{font-weight:400;font-size:12px;line-height:1.4}
+.pf-form a{color:var(--gr)}
+#s-profile-edit{overflow-y:auto}
+#s-profile-edit>*{flex-shrink:0}
+/* ceremonia del palo */
+.ceremony{position:fixed;inset:0;z-index:20;background:var(--iv);display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 24px) 28px calc(env(safe-area-inset-bottom) + 24px)}
+.ceremony[hidden]{display:none}
+.cer-in{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;max-width:360px;width:100%}
+.cer-in .club.big{height:min(46vh,380px);width:auto}
+.cer-in h1{font-size:44px}
+.cer-in .lead{font-size:16px;color:var(--ink)}
+.cer-in .btn{margin-top:10px}
+.cer-in .over,.cer-in h1,.cer-in .lead,.cer-in .btn{opacity:0;animation:cer-fade .7s ease forwards}
+.cer-in .over{animation-delay:.1s}.cer-in h1{animation-delay:2.4s}.cer-in .lead{animation-delay:2.9s}.cer-in .btn{animation-delay:3.4s}
+.club.big path{stroke-dasharray:1;stroke-dashoffset:1;animation:cer-draw .9s ease forwards}
+@keyframes cer-draw{to{stroke-dashoffset:0}}
+@keyframes cer-fade{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.club.big path{animation:none;stroke-dashoffset:0}.cer-in *{animation:none!important;opacity:1!important}}
+#s-intro #b-profile{color:#fff;align-self:center}
+/* antes y después */
+.cer-in.ba{max-width:420px;gap:12px}
+.cer-in.ba *{opacity:1;animation:none}
+.cer-in.ba canvas{width:100%;height:auto;max-height:68vh;object-fit:contain;border:1px solid var(--line);border-radius:14px;background:var(--iv)}
+.cer-in.ba .btn-row{width:100%;margin-top:0}
+.pf-row{flex-wrap:wrap}
+.pf-row .ba-btn{margin-left:auto;text-decoration:underline;text-underline-offset:3px;color:var(--gr);opacity:1;font-weight:600}
