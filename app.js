@@ -285,7 +285,9 @@ function track(lm, ts) {
   if (!lm) return;
   const headOk = vis(lm[NOSE]);
   const head = headOk ? headPoint(lm) : null;
-  const wr = [lm[L_WR], lm[R_WR]].filter(vis);
+  let wr = [lm[L_WR], lm[R_WR]].filter(vis);
+  // Arriba del swing, de frente, las manos quedan tapadas por la cabeza: desde la colocación vale la posición estimada.
+  if ((inSwing || addr) && wr.length < 2) { const loose = [lm[L_WR], lm[R_WR]].filter((p) => p && (p.visibility ?? 1) > 0.05); wr = loose.length ? loose : [lm[L_WR], lm[R_WR]]; }
   const hands = wr.length === 2 ? mid(wr[0], wr[1]) : wr[0] || null;
   const hip = mid(lm[L_HIP], lm[R_HIP]);
   const sh = mid(lm[L_SH], lm[R_SH]);
@@ -296,10 +298,11 @@ function track(lm, ts) {
     const handsLow = hands.y > hip.y - 0.02 && handsApart(lm) < 0.6;
     if (handsLow) {
       pre = [];
-      addrBuf.push({ ts, headY: head.y, handsY: hands.y, bodyH: bodyHeight(lm, head) });
+      addrBuf.push({ ts, headY: head.y, handsY: hands.y, handsX: hands.x, bodyH: bodyHeight(lm, head) });
       addrBuf = addrBuf.filter((f) => ts - f.ts < 600);
-      const ys = addrBuf.map((f) => f.handsY);
-      const still = addrBuf.length >= 5 && ts - addrBuf[0].ts > 350 && Math.max(...ys) - Math.min(...ys) < 0.03;
+      const ys = addrBuf.map((f) => f.handsY), xs = addrBuf.map((f) => f.handsX);
+      // Quietas de verdad: ni suben ni se van de lado (si no, se tomaba como colocación el arranque del swing).
+      const still = addrBuf.length >= 5 && ts - addrBuf[0].ts > 350 && Math.max(...ys) - Math.min(...ys) < 0.03 && Math.max(...xs) - Math.min(...xs) < 0.05;
       if (still) {
         const n = addrBuf.length, fresh = !addr || ts - addr.imgTs > 400;
         addr = {
@@ -354,6 +357,9 @@ function finish(ts, missedDown) {
   // Si en esa imagen no se ve la cabeza, usamos la más cercana en la que sí.
   if (imp && !imp.head) imp = frames.filter((f) => f.head && f.ts > top.ts).sort((a, b) => Math.abs(a.ts - imp.ts) - Math.abs(b.ts - imp.ts))[0];
   if (!top || !imp || !imp.head) return notASwing("No te he visto bien la cabeza en el golpe.");
+  // Arriba del todo = cuando las manos LLEGAN arriba, no su punto más alto exacto: se quedan ahí un momento
+  // mientras el cuerpo ya empieza a bajar, y eso falseaba la altura de la cabeza.
+  top = frames.find((f) => f.head && f.handsY !== null && f.ts <= top.ts && f.handsY <= top.handsY + 0.04 * f.torso) || top;
 
   const down = imp.ts - top.ts, scale = imp.torso / addr.torso;
   if (down > 900) return notASwing("Eso no parecía un swing: la bajada ha sido muy lenta.");
@@ -373,12 +379,13 @@ function notASwing(why) {
 // Umbrales de cadera PROVISIONALES (sin vídeo de frente válido para calibrarlos): la cadera se mide en "troncos"
 // (hombros a cadera ≈ 29 % de la altura): irse atrás = más de 0,15 troncos (unos 7 cm) lejos del objetivo arriba del swing;
 // quedarse atrás = en el golpe la cadera no ha pasado ni 0,02 troncos (1 cm) hacia el objetivo.
-const UP_CM = 5, DOWN_CM = -8, SWAY = 0.15, HANG = 0.02, FACE_ON = 0.5, MIN_SWINGS = 5;
+// Agacharse solo cuenta arriba del todo: bajar la cabeza durante la bajada del palo es normal (un profesional baja unos 20 cm en el golpe).
+const UP_CM = 5, DOWN_CM = -8, SWAY = 0.15, HANG = 0.02, FACE_ON = 0.4, MIN_SWINGS = 5;
 const FAULTS = {
   up: { title: "Quédate abajo", seen: "Subes la cabeza", tech: "loss of posture", image: "El techo bajo. Hay un techo justo encima de tu gorra. Golpea sin tocarlo.",
         ball: "Tocas la bola por arriba y sale rasa.", drill: "Una silla detrás, rozándote. Haz el swing sin separarte de ella. 10 veces sin bola, luego 10 con bola.", fits: "suelo" },
-  down: { title: "Mantente alto", seen: "Bajas la cabeza", tech: "dipping", image: "El hilo. Un hilo tira de tu gorra hacia arriba durante todo el swing.",
-          ball: "Das al suelo antes que a la bola.", drill: "De espaldas al sol, mira tu sombra: la cabeza no baja. 10 medios swings.", fits: null },
+  down: { title: "Mantente alto", seen: "Bajas la cabeza", tech: "dipping", image: "El hilo. Un hilo tira de tu gorra hacia arriba mientras subes el palo.",
+          ball: "Das al suelo antes que a la bola.", drill: "De espaldas al sol, mira tu sombra: la cabeza no baja mientras subes el palo. 10 medios swings.", fits: null },
   sway: { title: "Gira, no te vayas", seen: "Te vas hacia atrás al subir", tech: "sway", image: "El barril. Giras dentro de un barril sin tocar las paredes.",
           ball: "Un golpe bueno y uno malo, sin saber por qué.", drill: "El cesto de bolas pegado por fuera del pie derecho. Sube sin que la rodilla lo toque.", fits: null },
   hang: { title: "Acaba en el pie izquierdo", seen: "Te quedas atrás", tech: "hanging back", image: "La lata. Al bajar, aplasta una lata con el pie izquierdo.",
@@ -399,16 +406,16 @@ function saveSwing(topF, impF) {
   const toTarget = (f) => (((f.hipX - addr.hipX) * ar) / addr.torso) * dir; // en troncos; positivo = hacia el objetivo
   const hipCm = (v) => Math.round(v * 0.29 * heightCm);
   const swayV = faceOn ? toTarget(topF) : 0, hangV = faceOn ? toTarget(impF) : 1;
-  const flags = { up: up >= UP_CM, down: up < UP_CM && down <= DOWN_CM, sway: faceOn && swayV <= -SWAY, hang: faceOn && hangV <= HANG };
-  const vals = { up, down, sway: hipCm(-swayV), hang: hipCm(hangV) };
+  const flags = { up: up >= UP_CM, down: up < UP_CM && riseTop <= DOWN_CM, sway: faceOn && swayV <= -SWAY, hang: faceOn && hangV <= HANG };
+  const vals = { up, down: riseTop, sway: hipCm(-swayV), hang: hipCm(hangV) };
 
   // Una sola idea por swing: la primera por prioridad.
   const kind = Object.keys(FAULTS).find((k) => flags[k]) || "ok";
   const F = FAULTS[kind];
   const title = F ? F.title + "." : "Cabeza quieta.";
-  const text = F ? F.image : "Tu cabeza se queda a la misma altura de principio a fin. Eso es lo que buscamos.";
+  const text = F ? F.image : "Mantienes la altura mientras subes el palo y no te levantas antes del golpe. Eso es lo que buscamos.";
   const ball = F ? F.ball : "";
-  const short = { up: `Subes ${fmt(up)}`, down: `Bajas ${fmt(down)}`, sway: `Te vas atrás ${vals.sway} cm`, hang: "Te quedas atrás", ok: "Cabeza quieta" }[kind];
+  const short = { up: `Subes ${fmt(up)}`, down: `Bajas ${fmt(riseTop)}`, sway: `Te vas atrás ${vals.sway} cm`, hang: "Te quedas atrás", ok: "Cabeza quieta" }[kind];
   const fps = Math.round(fpsAvg);
   const hint = (fps && fps < 14
     ? `Tu móvil está analizando unas ${fps} imágenes por segundo, así que la imagen del golpe puede ir un pelín adelantada o atrasada. `
@@ -417,13 +424,13 @@ function saveSwing(topF, impF) {
   // La línea y la marca de cada cosa: de la cabeza (horizontal) o de la cadera (vertical), arriba o en el golpe.
   const headM = (f, r) => ({ axis: "y", line: addr.head.y, off: 0.09 * addr.bodyH, end: { x: f.head.x, y: f.head.y }, cm: r, frame: f });
   const hipM = (f, v) => ({ axis: "x", line: addr.hip.x, off: 0, end: { x: f.hipX, y: f.hipY }, cm: v, frame: f });
-  const headAtTop = flags.up ? riseTop > riseImp : flags.down ? riseTop < riseImp : false;
+  const headAtTop = riseTop > riseImp; // dónde se levanta más: arriba o en el golpe
   const M = {
-    up: headAtTop ? headM(topF, riseTop) : headM(impF, riseImp), down: headAtTop ? headM(topF, riseTop) : headM(impF, riseImp),
-    sway: hipM(topF, vals.sway), hang: hipM(impF, vals.hang), ok: headM(impF, riseImp),
+    up: headAtTop ? headM(topF, riseTop) : headM(impF, riseImp), down: headM(topF, riseTop), // agacharse solo cuenta arriba del todo
+    sway: hipM(topF, vals.sway), hang: hipM(impF, vals.hang), ok: headM(topF, riseTop),
   };
   const LABEL = { up: (m) => `Aquí has subido ${m.cm} cm`, down: (m) => `Aquí has bajado ${-m.cm} cm`, sway: (m) => `Aquí te has ido ${m.cm} cm atrás`,
-                  hang: () => "Aquí tu cadera sigue donde empezó", ok: () => "Tu cabeza sigue a su altura" };
+                  hang: () => "Aquí tu cadera sigue donde empezó", ok: () => "Arriba, tu cabeza sigue a su altura" };
   const still = (m) => {
     if (!m.frame.img) return "";
     const c = document.createElement("canvas"); c.width = m.frame.img.width; c.height = m.frame.img.height;
@@ -560,7 +567,7 @@ async function playClip(sw) {
 
 // ---------- resumen de la sesión ----------
 // Pregunta de la bola → una idea arriba → lista de lo visto (hasta tres, la recomendada primero) → ejercicio de lo elegido.
-const dev = (s) => Math.max(Math.abs(s.riseTop), Math.abs(s.riseImp)); // cuánto se mueve la cabeza
+const dev = (s) => Math.max(Math.abs(s.riseTop), s.riseImp, 0); // lo que cuenta: moverse al subir el palo o levantarse en el golpe
 const isFault = Object.fromEntries(Object.keys(FAULTS).map((k) => [k, (s) => !!(s.flags && s.flags[k])]));
 let ballLog = [];
 let ballAnswer = null, ballAskedAt = 0, chosen = null;
@@ -641,10 +648,10 @@ function renderSummary() {
   const now = st.kind === "ok" ? { kind: "ok", n, bad: n - quiet } : st;
   let note = "";
   if (prev && n) {
-    note = st.avg < prev.avg - 1 ? `Tu cabeza se mueve menos que la vez anterior: ${st.avg} cm de media frente a ${prev.avg}.`
-      : st.avg > prev.avg + 1 ? `Tu cabeza se mueve algo más que la vez anterior: ${st.avg} cm de media frente a ${prev.avg}.`
-      : `Tu cabeza se mueve igual que la vez anterior, unos ${st.avg} cm de media.`;
-  } else if (n) note = `De media tu cabeza se mueve unos ${st.avg} cm. La próxima vez lo compararé con hoy.`;
+    note = st.avg < prev.avg - 1 ? `Tu cabeza se sale menos de su altura que la vez anterior: ${st.avg} cm de media frente a ${prev.avg}.`
+      : st.avg > prev.avg + 1 ? `Tu cabeza se sale algo más de su altura que la vez anterior: ${st.avg} cm de media frente a ${prev.avg}.`
+      : `Tu cabeza se sale de su altura igual que la vez anterior, unos ${st.avg} cm de media.`;
+  } else if (n) note = `De media tu cabeza se sale de su altura unos ${st.avg} cm. La próxima vez lo compararé con hoy.`;
   lastNote = note;
   $("sum-stats").style.display = n ? "" : "none";
   $("sum-stats").innerHTML = `<div class="sum-stats"><div class="now"><small>Hoy</small><b>${count(now)}</b><span>${lab(now.kind)}</span></div>` +
@@ -667,7 +674,7 @@ function renderSummary() {
     const best = sorted[0], worst = sorted[n - 1];
     if (dev(worst) - dev(best) >= 2) [[best, "Tu mejor swing"], [worst, "El que más te mueves"]].forEach(([sw, lab2]) => {
       const b = document.createElement("button");
-      b.innerHTML = `<small>${lab2}</small><img alt="" src="${sw.imgs[2] || ""}"><span>Swing ${sw.n} · ${fmt(sw.riseImp)}</span>`;
+      b.innerHTML = `<small>${lab2}</small><img alt="" src="${sw.imgs[2] || ""}"><span>Swing ${sw.n} · ${sw.short}</span>`;
       b.onclick = () => showDetail(sw);
       pair.appendChild(b);
     });
