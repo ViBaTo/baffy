@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 
@@ -72,16 +72,15 @@
 
 <!-- 4. Resultado -->
 <section id="s-result" class="screen result">
-  <div class="frames">
-    <figure><img id="img-address" alt="Tu postura al empezar"><figcaption>Al empezar</figcaption></figure>
-    <figure><img id="img-top" alt="Lo más alto de la subida"><figcaption>Arriba</figcaption></figure>
-    <figure><img id="img-impact" alt="El momento del golpe"><figcaption>En el golpe</figcaption></figure>
+  <div class="replay">
+    <canvas id="r-canvas" aria-label="Tu swing, paso a paso"></canvas>
+    <p class="replay-cap" id="r-cap" aria-live="polite"></p>
+    <button class="replay-again" id="b-replay" hidden>Ver otra vez</button>
   </div>
   <div class="result-body">
     <p class="over" id="r-over">Swing 1</p>
     <h1 id="r-title"></h1>
     <p class="text" id="r-text"></p>
-    <div class="numbers" id="r-numbers"></div>
     <div class="hint" id="r-hint"></div>
     <div class="btn-row">
       <button class="btn" id="b-again">Otro swing</button>
@@ -111,6 +110,6 @@
   </div>
 </section>
 
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

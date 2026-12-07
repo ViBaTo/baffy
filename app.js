@@ -26,7 +26,9 @@ let landmarker = null, stream = null, running = false, lastTs = -1;
 let audio = null, heightCm = 175, swingCount = 0, showPoints = false;
 
 // ---------- utilidades ----------
+let replayToken = 0;
 function show(id) {
+  if (id !== "s-result") replayToken++; // corta la repetición si sales del resultado
   document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id));
 }
 function tone(freq = 880, ms = 140) {
@@ -169,7 +171,7 @@ function stopAll() {
 // ---------- estado ----------
 // fase: "checks" → "ready" → "swing" → resultado
 let phase, clubOkAt, lastLightAt, lightOk, okSince;
-let addr, addrBuf, top, low, frozenAt, inSwing, swingStart, frames, maxApart = 0;
+let addr, addrBuf, top, low, frozenAt, inSwing, swingStart, frames, pre = [], maxApart = 0;
 let swings = [], mode = "uno", fpsAvg = 0, lastFrameTs = 0, sessionId = 0;
 
 function resetSession() {
@@ -179,7 +181,7 @@ function resetSession() {
   resetSwing();
 }
 function resetSwing() {
-  addr = null; addrBuf = []; top = null; low = null; frozenAt = 0; inSwing = false; swingStart = 0; frames = [];
+  addr = null; addrBuf = []; top = null; low = null; frozenAt = 0; inSwing = false; swingStart = 0; frames = []; pre = [];
   if (phase && phase !== "checks") { phase = "ready"; setCam("ok", "check", "Listo.<br>Haz tu swing", "No hace falta que toques nada"); }
 }
 
@@ -292,6 +294,7 @@ function track(lm, ts) {
     if (!head || !hands) return;
     const handsLow = hands.y > hip.y - 0.02 && handsApart(lm) < 0.6;
     if (handsLow) {
+      pre = [];
       addrBuf.push({ ts, headY: head.y, handsY: hands.y, bodyH: bodyHeight(lm, head) });
       addrBuf = addrBuf.filter((f) => ts - f.ts < 600);
       const ys = addrBuf.map((f) => f.handsY);
@@ -308,7 +311,11 @@ function track(lm, ts) {
     } else if (addr && hands.y < sh.y && handsApart(lm) < 0.6 && ts - addr.ts < 3000) {
       inSwing = true; swingStart = ts; top = null; low = null; frozenAt = 0; frames = []; maxApart = 0;
       setCam("ok", "wait", "Swing", "");
-    } else return;
+    } else {
+      // Las manos ya se mueven pero aún no es swing: guardamos estas imágenes para enseñar la subida desde el principio.
+      if (addr && ts - addr.ts < 3000) { pre.push({ ts, head, img: grab(300) }); if (pre.length > 20) pre.shift(); }
+      return;
+    }
     if (!inSwing) return;
   }
 
@@ -354,7 +361,7 @@ function finish(ts, missedDown) {
 }
 
 function notASwing(why) {
-  inSwing = false; addr = null; addrBuf = []; top = null; low = null; frames = [];
+  inSwing = false; addr = null; addrBuf = []; top = null; low = null; frames = []; pre = [];
   setCam("ok", "check", "Listo.<br>Haz tu swing", why || "Eso no parecía un swing.");
 }
 
@@ -390,15 +397,28 @@ function saveSwing(topF, impF) {
   const fps = Math.round(fpsAvg);
   const hint = (fps && fps < 14
     ? `Tu móvil está analizando unas ${fps} imágenes por segundo, así que la imagen del golpe puede ir un pelín adelantada o atrasada. `
-    : "") + "Prueba técnica: la medida es aproximada. Mira las tres imágenes: si no son la postura inicial, lo más alto de la subida y el golpe, dímelo.";
+    : "") + "Prueba técnica: la medida es aproximada. Si el vídeo no se para justo donde dice, dímelo.";
+
+  // Vídeo corto para enseñarlo "como un profesor": de la colocación al momento del fallo.
+  const atTop = up >= 4 ? riseTop > riseImp : down <= -8 ? riseTop < riseImp : false;
+  const target = atTop ? topF : impF, delta = atTop ? riseTop : riseImp;
+  let seq = [...pre, ...frames].filter((f) => f.img && f.ts <= target.ts);
+  if (seq.length > 28) { const k = seq.length / 28; seq = Array.from({ length: 28 }, (_, i) => seq[Math.min(seq.length - 1, Math.round((i + 1) * k) - 1)]); }
+  const clip = addr.img && seq.length ? {
+    addrSrc: addr.img.toDataURL("image/jpeg", 0.7),
+    frames: seq.map((f) => ({ src: f.img.toDataURL("image/jpeg", 0.6), ts: f.ts })),
+    lineY: addr.head.y, off: 0.09 * addr.bodyH, end: { x: target.head.x, y: target.head.y }, cm: delta,
+    label: up >= 4 ? `Aquí has subido ${delta} cm` : down <= -8 ? `Aquí has bajado ${-delta} cm` : "Tu cabeza sigue a su altura",
+    gap: up >= 4 || down <= -8,
+  } : null;
 
   swingCount++;
   const sw = {
-    n: swingCount, title, text, short, hint, riseTop, riseImp,
+    n: swingCount, title, text, short, hint, riseTop, riseImp, clip,
     imgs: [mark(addr.img, addr.head, addr.head), mark(topF.img, addr.head, topF.head), mark(impF.img, addr.head, impF.head)],
   };
   swings.push(sw); updateCount();
-  inSwing = false; addr = null; addrBuf = []; frames = []; top = null; low = null;
+  inSwing = false; addr = null; addrBuf = []; frames = []; pre = []; top = null; low = null;
 
   if (mode === "uno") { running = false; tone(784, 160); showDetail(sw); }
   else { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Listo.<br>Haz tu swing", `Swing ${sw.n} guardado`); }
@@ -408,11 +428,66 @@ function showDetail(sw) {
   $("r-over").textContent = `Swing ${sw.n}`;
   $("r-title").textContent = sw.title;
   $("r-text").textContent = sw.text;
-  $("r-numbers").innerHTML = `<div><b>${fmt(sw.riseTop)}</b><span>cabeza al subir el palo</span></div><div><b>${fmt(sw.riseImp)}</b><span>cabeza en el golpe</span></div>`;
   $("r-hint").textContent = sw.hint;
-  ["img-address", "img-top", "img-impact"].forEach((id, i) => { if (sw.imgs[i]) $(id).src = sw.imgs[i]; else $(id).removeAttribute("src"); });
-  $("b-end").textContent = "Ver resumen";
+  $("b-replay").onclick = () => playClip(sw);
   show("s-result");
+  $("s-result").scrollTop = 0;
+  playClip(sw);
+}
+
+// Enseña el swing en cuatro tiempos, con una sola línea:
+// 1. parado en la colocación, aparece la línea sobre la cabeza; 2. el vídeo avanza despacio con la línea quieta;
+// 3. se para y una marca señala el hueco con su medida; 4. aparece la frase y el ejercicio.
+async function playClip(sw) {
+  const my = ++replayToken, scr = $("s-result"), c = $("r-canvas"), x = c.getContext("2d"), cl = sw.clip;
+  const cap = (t) => ($("r-cap").textContent = t);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const alive = () => my === replayToken;
+  scr.classList.remove("reveal"); $("b-replay").hidden = true; cap("");
+  if (!cl) { scr.classList.add("reveal"); return; }
+  const load = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+  const [first, ...imgs] = await Promise.all([cl.addrSrc, ...cl.frames.map((f) => f.src)].map(load));
+  if (!alive() || !first) { if (alive()) scr.classList.add("reveal"); return; }
+  const W = (c.width = first.width), H = (c.height = first.height);
+  const y0 = (cl.lineY - cl.off) * H, y1 = (cl.end.y - cl.off) * H, hx = (1 - cl.end.x) * W; // imagen espejada
+  const draw = (img, a, gap) => {
+    if (img) x.drawImage(img, 0, 0, W, H);
+    x.save();
+    x.globalAlpha = a; x.strokeStyle = "#F6F3EC"; x.lineWidth = 2.5; x.setLineDash([7, 6]);
+    x.beginPath(); x.moveTo(0, y0); x.lineTo(W * a, y0); x.stroke(); // la línea se dibuja de izquierda a derecha
+    if (gap) {
+      const bx = Math.min(W - 16, Math.max(16, hx + (hx < W / 2 ? 1 : -1) * W * 0.2)); // la marca, al lado libre de la cabeza
+      x.setLineDash([]); x.lineWidth = 3;
+      x.beginPath(); x.moveTo(hx - W * 0.16, y1); x.lineTo(hx + W * 0.16, y1); x.stroke();
+      x.beginPath(); x.moveTo(bx, y0); x.lineTo(bx, y1); x.moveTo(bx - 6, y0); x.lineTo(bx + 6, y0); x.moveTo(bx - 6, y1); x.lineTo(bx + 6, y1); x.stroke();
+      const t = (cl.cm > 0 ? "+" : "−") + Math.abs(cl.cm) + " cm";
+      x.font = `600 ${Math.round(W * 0.055)}px -apple-system, system-ui, sans-serif`;
+      const tw = x.measureText(t).width + 16, th = W * 0.085, left = bx < W / 2;
+      const px = left ? bx + 10 : bx - 10 - tw, py = Math.min(H - th - 4, Math.max(4, (y0 + y1) / 2 - th / 2));
+      x.fillStyle = "#F6F3EC"; x.beginPath(); x.roundRect ? x.roundRect(px, py, tw, th, th / 2) : x.rect(px, py, tw, th); x.fill();
+      x.fillStyle = "#1C1F1A"; x.textBaseline = "middle"; x.fillText(t, px + 8, py + th / 2 + 1);
+    }
+    x.restore();
+  };
+  // 1. Colocación: aparece la línea.
+  draw(first, 0); await wait(350); if (!alive()) return;
+  cap("Aquí empiezas");
+  for (let i = 1; i <= 12; i++) { draw(first, i / 12); await wait(40); if (!alive()) return; }
+  await wait(1100); if (!alive()) return;
+  // 2. El vídeo avanza despacio; la línea no se mueve.
+  cap("");
+  const fr = cl.frames, span = Math.max(1, fr[fr.length - 1].ts - fr[0].ts), dur = Math.min(5000, Math.max(2500, span * 2.5));
+  for (let i = 0; i < imgs.length; i++) {
+    draw(imgs[i], 1);
+    await wait(i + 1 < fr.length ? Math.max(30, ((fr[i + 1].ts - fr[i].ts) / span) * dur) : 0);
+    if (!alive()) return;
+  }
+  // 3. Se para: la marca señala el hueco.
+  await wait(350); if (!alive()) return;
+  draw(imgs[imgs.length - 1], 1, cl.gap); cap(cl.label);
+  await wait(1500); if (!alive()) return;
+  // 4. La frase y el ejercicio.
+  scr.classList.add("reveal"); $("b-replay").hidden = false;
 }
 
 // ---------- resumen de la sesión ----------
