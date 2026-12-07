@@ -110,8 +110,8 @@ export function fichaJugador(c: Contexto): string {
   const nombre = (k: string) => (c.fallos && c.fallos[k]?.seen) || k;
   L.push(`Hoy es ${c.hoy || "un día sin fecha"}.`);
   L.push(`Juega ${c.mano === "left" ? "a zurdas" : "a derechas"}.`);
-  if (c.perfil && Object.keys(c.perfil).length) L.push(`Perfil: ${recorta(c.perfil)}`);
-  if (c.progreso && Object.keys(c.progreso).length) L.push(`Progreso en la app: ${recorta(c.progreso, 1200)}`);
+  if (c.perfil && Object.keys(c.perfil).length) L.push(`Perfil (name = nombre; club; hcp = hándicap oficial de su licencia; coachHcp = el hándicap que le dice su profesor; classDay = día de clase, 0 domingo a 6 sábado; since = desde cuándo usa Baffy; null = no se sabe): ${recorta(c.perfil)}`);
+  if (c.progreso && Object.keys(c.progreso).length) L.push(`Progreso en la app (points = puntos por trabajo; clubs = palos ganados de los 14 de la bolsa; swingHcp = "tu swing juega como un X", estimación de la app; found/overcome = fallos localizados y superados; streakWeeks = semanas seguidas practicando; idleWeeks = semanas sin practicar; faults = cada fallo con su estado; hitos): ${recorta(c.progreso, 2500)}`);
   if (c.notas && Object.keys(c.notas).length) L.push(`Lo que te ha contado en otras conversaciones: ${recorta(c.notas)}`);
   L.push(c.profesor === "si" ? "Tiene profesor." : c.profesor === "no" ? "No tiene profesor." : "No sabemos si tiene profesor.");
   if (c.notaProfesor?.text) {
