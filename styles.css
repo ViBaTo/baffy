@@ -164,3 +164,9 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:32px;line-height:
 .replay{display:block;height:62vh;overflow:hidden}
 .replay canvas{position:absolute;left:0;top:0;height:auto;max-width:none;max-height:none;aspect-ratio:auto;object-fit:fill}
 .vs img{object-position:center top}
+
+.looked{list-style:none;margin:10px 0 0;padding:0}
+.looked li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.looked em{font-style:normal;font-size:13px;text-align:right;color:var(--mut)}
+.looked li.ok em{color:var(--gr);font-weight:600}
+.looked li.bad em{color:var(--ink);font-weight:600}
