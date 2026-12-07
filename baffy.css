@@ -1,49 +1,41 @@
-/* Hablar con Baffy: se lee como escribirle a tu profesor, no como una herramienta */
+/* Pregúntale a Baffy: una pantalla limpia, el plan y lo demás en el menú de la izquierda */
 .ask{padding-left:0;padding-right:0;padding-bottom:0;overflow:hidden}
-.ask-top{display:flex;align-items:center;gap:6px;padding:0 10px 8px;border-bottom:1px solid var(--line)}
-.ask-round{width:40px;height:40px;border:0;background:none;color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
-.ask-round svg{width:20px;height:20px}
+.ask-top{display:flex;align-items:center;justify-content:space-between;padding:0 16px 8px}
+.ask-top .wordmark{font-size:17px}
+.ask-round{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.ask-round svg{width:19px;height:19px}
 .ask-round.ghost{visibility:hidden}
-.ask-who{flex:1;display:flex;align-items:center;justify-content:center;gap:9px;min-width:0}
-.ask-who .av,.msg.baffy::before{width:30px;height:30px;border-radius:50%;background:var(--gr);color:#fff;font-family:var(--serif);font-size:17px;font-weight:500;display:flex;align-items:center;justify-content:center;flex:none}
-.ask-who b{display:block;font-family:var(--serif);font-weight:500;font-size:16px;line-height:1.1}
-.ask-who small{display:block;font-size:11px;color:var(--mut);line-height:1.2}
-.ask-scroll{flex:1;overflow:auto;padding:12px 14px 10px;display:flex;flex-direction:column;-webkit-overflow-scrolling:touch}
-/* al empezar: Baffy saluda y tú eliges qué contestar */
-.ask-empty{margin-top:auto;display:flex;flex-direction:column;gap:6px}
-.ask-chips{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-top:8px}
-.ask-chips button{border:1px solid var(--gr);background:none;color:var(--gr);font-size:14px;font-weight:500;border-radius:16px;padding:7px 13px;min-height:36px;cursor:pointer}
+.ask-scroll{flex:1;overflow:auto;padding:8px 20px 12px;display:flex;flex-direction:column;-webkit-overflow-scrolling:touch}
+/* vacío: un saludo y tres cosas que preguntar */
+.ask-empty{margin:auto 0 6px;display:flex;flex-direction:column;gap:12px}
+.ask-empty h1{font-size:24px;line-height:1.15}
+.ask-chips{display:flex;flex-direction:column}
+.ask-chips button{border:0;background:none;color:var(--mut);text-align:left;font-size:15px;min-height:40px;padding:0;cursor:pointer}
 /* conversación */
-.ask-log{display:flex;flex-direction:column;gap:6px;margin-top:auto}
+.ask-log{display:flex;flex-direction:column;gap:14px;margin-top:auto}
 .ask-log:empty{display:none}
-.ask-day{align-self:center;font-size:11px;font-weight:600;color:var(--mut);margin:10px 0 4px}
-.msg{max-width:80%;font-size:15px;line-height:1.4;border-radius:17px;padding:8px 12px}
-.msg p{margin:0 0 .6em}.msg p:last-child{margin:0}
-.msg.me{align-self:flex-end;background:var(--gr);color:#fff;border-bottom-right-radius:5px;margin-top:4px}
-.msg.baffy{align-self:flex-start;position:relative;margin-left:32px;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px;margin-top:4px}
-.msg.baffy::before{content:"B";position:absolute;left:-33px;bottom:-1px;width:26px;height:26px;font-size:15px}
-.msg.err{color:var(--red);font-size:13px}
-.dots{display:flex;gap:4px;padding:5px 2px}
-.dots i{width:6px;height:6px;border-radius:50%;background:var(--mut);animation:askdot 1.1s ease-in-out infinite}
-.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
-@keyframes askdot{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-2px)}}
-.ask-saved{align-self:flex-start;margin-left:32px;max-width:80%;display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:8px 12px;font-size:13px;line-height:1.3;min-height:44px;cursor:pointer;text-align:left}
-.ask-saved span{flex:1;min-width:0;color:var(--mut)}
-.ask-saved b{display:block;font-weight:600;font-size:14px;color:var(--ink)}
-.ask-saved i{font-style:normal;color:var(--gr);font-weight:600}
+.msg{max-width:88%;font-size:15px;line-height:1.45}
+.msg p{margin:0 0 .7em}.msg p:last-child{margin:0}
+.msg.me{align-self:flex-end;background:#E9E4D8;color:var(--ink);border-radius:18px;padding:8px 13px}
+.msg.baffy{align-self:flex-start;max-width:100%}
+.msg.err{font-size:13px;color:var(--red)}
+.msg.wait::after{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ink);animation:askdot 1s ease-in-out infinite}
+@keyframes askdot{0%,100%{opacity:.2;transform:scale(.8)}50%{opacity:.9;transform:scale(1)}}
+.ask-saved{align-self:flex-start;display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:8px 12px;font-size:14px;min-height:44px;cursor:pointer;text-align:left}
+.ask-saved b{font-weight:600}
+.ask-saved i{font-style:normal;color:var(--gr);font-weight:600;margin-left:6px}
 /* barra de escribir */
-.ask-bar{padding:6px 10px calc(env(safe-area-inset-bottom) + 8px);background:var(--iv);border-top:1px solid var(--line)}
-.ask-field{display:flex;align-items:flex-end;gap:6px}
-.ask-field textarea{flex:1;resize:none;font:inherit;font-size:16px;line-height:1.3;border:1px solid var(--line);border-radius:19px;outline:0;background:var(--card);color:var(--ink);padding:8px 14px;min-height:38px;max-height:110px}
-.ask-field button{flex:none;width:38px;height:38px;border-radius:50%;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;background:transparent;color:var(--mut)}
-.ask-field button svg{width:20px;height:20px}
-.ask-field .send{background:var(--gr);color:#fff;width:34px;height:34px;margin:2px}
-.ask-field .send svg{width:17px;height:17px}
+.ask-bar{padding:8px 14px calc(env(safe-area-inset-bottom) + 12px);background:var(--iv)}
+.ask-field{display:flex;align-items:flex-end;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:3px 4px 3px 16px;box-shadow:0 2px 14px rgba(28,31,26,.06)}
+.ask-field textarea{flex:1;resize:none;font:inherit;font-size:16px;line-height:1.3;border:0;outline:0;background:transparent;color:var(--ink);padding:9px 0;min-height:40px;max-height:120px}
+.ask-field button{flex:none;width:38px;height:38px;margin:1px 0;border-radius:50%;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;background:transparent;color:var(--ink)}
+.ask-field button svg{width:19px;height:19px}
+.ask-field .send{background:var(--gr);color:#fff}
 .ask-field .send:disabled{opacity:.45}
 .ask-field .mic[aria-pressed="true"]{background:var(--red);color:#fff}
 /* menú */
 .ask-shade{position:absolute;inset:0;background:rgba(28,31,26,.32);z-index:5}
-.ask-drawer{position:absolute;top:0;bottom:0;left:0;width:78%;max-width:310px;background:var(--iv);z-index:6;transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 18px) 20px calc(env(safe-area-inset-bottom) + 14px);overflow:auto}
+.ask-drawer{position:absolute;top:0;bottom:0;left:0;width:78%;max-width:310px;background:var(--iv);z-index:6;transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 22px) 22px calc(env(safe-area-inset-bottom) + 18px)}
 .ask-drawer.open{transform:none;box-shadow:8px 0 30px rgba(28,31,26,.12)}
 .ask-drawer .wordmark{font-size:20px;margin-bottom:10px}
 .ask-drawer button{border:0;background:none;color:var(--ink);text-align:left;font-size:15px;min-height:44px;padding:0;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:1px}
@@ -54,9 +46,8 @@
 /* plan */
 .ask-sheet{position:absolute;inset:0;background:var(--iv);z-index:4;display:flex;flex-direction:column;padding-top:calc(env(safe-area-inset-top) + 16px)}
 .ask-sheet[hidden]{display:none}
-.ask-sheet .ask-top{border:0}
-.ask-sheet-body{flex:1;overflow:auto;padding:8px 20px calc(env(safe-area-inset-bottom) + 24px)}
-.ask-sheet-body .over{margin-bottom:6px;font-size:10px}
+.ask-sheet-body{flex:1;overflow:auto;padding:12px 22px calc(env(safe-area-inset-bottom) + 28px)}
+.ask-sheet-body .over{margin-bottom:8px}
 .ask-sheet-body h1{font-size:22px;line-height:1.2}
 .ask-sheet-body .meta{margin:6px 0 0;font-size:13px;color:var(--mut)}
 .ask-sheet-body .why{margin:12px 0 0;font-size:14px;line-height:1.45;color:var(--mut)}
@@ -66,7 +57,7 @@
 .ask-block b{display:block;font-family:var(--serif);font-weight:500;font-size:17px;margin:1px 0 4px}
 .ask-block .think{display:block;color:var(--gr);font-weight:600;font-size:13px;margin-bottom:3px}
 .ask-block span{font-size:14px;line-height:1.45}
-.ask-sheet-body ul{margin:14px 0 0;padding:0;list-style:none}
+.ask-sheet-body ul{margin:16px 0 0;padding:0;list-style:none}
 .ask-sheet-body ul li{border-top:1px solid var(--line);padding:11px 0;font-size:14px;line-height:1.4}
 .ask-sheet-body .btn{margin-top:20px;min-height:46px;font-size:14px}
 .ask-link{align-self:center;color:#fff;opacity:.9;font-size:15px;text-decoration:underline;text-underline-offset:3px}

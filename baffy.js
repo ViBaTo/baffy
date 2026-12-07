@@ -40,19 +40,7 @@ const SUGGEST = ["¿Cómo ves mi swing?", "¿Qué trabajo esta semana?", "¿A qu
 const PARTS = { semana: "Tu semana", mes: "Tu mes", proyeccion: "A dónde puedes llegar" };
 const WANT = { semana: "Prepárame la semana", mes: "Prepárame el mes", proyeccion: "¿A qué hándicap puedo llegar?" };
 
-let lastDay = "";
-function dayLabel(t) {
-  const d = new Date(t), n = new Date(), y = new Date(n - 864e5);
-  const hm = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-  if (d.toDateString() === n.toDateString()) return ["Hoy", hm];
-  if (d.toDateString() === y.toDateString()) return ["Ayer", hm];
-  return [d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }), hm];
-}
-function bubble(role, text, t) {
-  if (t) {
-    const [day, hm] = dayLabel(t);
-    if (day !== lastDay) { const s = document.createElement("p"); s.className = "ask-day"; s.textContent = `${day} · ${hm}`; $("ask-log").appendChild(s); lastDay = day; }
-  }
+function bubble(role, text) {
   const d = document.createElement("div");
   d.className = "msg " + (role === "user" ? "me" : "baffy");
   setText(d, text);
@@ -71,7 +59,7 @@ function savedNote(parts) {
   parts.forEach((k) => {
   const b = document.createElement("button");
   b.className = "ask-saved";
-  b.innerHTML = `<span><b>${PARTS[k]}</b>${esc(planLine(k))}</span><i>Ver</i>`;
+  b.innerHTML = `<span><b>${PARTS[k]}</b>, en tu plan</span><i>Ver</i>`;
   b.onclick = () => openSheet(k);
   $("ask-log").appendChild(b);
   });
@@ -95,10 +83,10 @@ function openSheet(k) {
 }
 
 function render() {
-  $("ask-log").innerHTML = ""; lastDay = "";
-  chat.forEach((m) => bubble(m.role, m.content, m.t));
+  $("ask-log").innerHTML = "";
+  chat.forEach((m) => bubble(m.role, m.content));
   const name = (load("baffy.profile", {}).name || "").split(" ")[0];
-  $("ask-hello").textContent = name ? `Hola, ${name}. ¿Qué trabajamos hoy?` : "Hola. ¿Qué trabajamos hoy?";
+  $("ask-hello").textContent = name ? `¿Qué trabajamos hoy, ${name}?` : "¿Qué trabajamos hoy?";
   $("ask-chips").innerHTML = SUGGEST.map((s) => `<button>${s}</button>`).join("");
   $("ask-chips").querySelectorAll("button").forEach((b) => (b.onclick = () => ask(b.textContent)));
   $("ask-empty").hidden = chat.length > 0;
@@ -106,7 +94,7 @@ function render() {
   const pr = load("baffy.profile", {}), pg = load("baffy.progress", {});
   $("ask-m-profile").textContent = [pr.name, pr.hcp != null ? `hándicap ${pr.hcp}` : "", pg.clubs ? `${pg.clubs} de 14 palos` : ""].filter(Boolean).join(" · ");
   $("b-ask-profile").hidden = !(window.BaffyProfile && window.BaffyProfile.open);
-  bar(); scrollDown();
+  scrollDown();
 }
 
 // ---------- hablar con el servidor ----------
@@ -115,16 +103,15 @@ async function ask(text) {
   if (!text || busy) return;
   busy = true; $("ask-input").value = ""; grow(); $("ask-empty").hidden = true; $("ask-sheet").hidden = true; $("b-ask-send").disabled = true;
   let savedParts = [];
-  const now = Date.now();
-  chat.push({ role: "user", content: text, t: now }); bubble("user", text, now);
-  const el = bubble("assistant", ""); el.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>'; bar(); scrollDown();
+  chat.push({ role: "user", content: text }); bubble("user", text);
+  const el = bubble("assistant", ""); el.classList.add("wait"); scrollDown();
   let answer = "", failed = "";
   try {
     if (!API) throw new Error("off");
     const res = await fetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(API_KEY ? { apikey: API_KEY, Authorization: `Bearer ${API_KEY}` } : {}) },
-      body: JSON.stringify({ messages: chat.slice(-30).filter((m, i) => i > 0 || m.role === "user").map(({ role, content }) => ({ role, content })), context: context() }),
+      body: JSON.stringify({ messages: chat.slice(-30).filter((m, i, a) => i > 0 || m.role === "user").map(({ role, content }) => ({ role, content })), context: context() }),
     });
     if (!res.ok || !res.body) { failed = (await res.json().catch(() => ({}))).error || "Algo ha fallado. Prueba otra vez."; throw new Error("http"); }
     const reader = res.body.getReader(), dec = new TextDecoder();
@@ -138,7 +125,7 @@ async function ask(text) {
         const line = buf.slice(0, i); buf = buf.slice(i + 2);
         if (!line.startsWith("data: ")) continue;
         const ev = JSON.parse(line.slice(6));
-        if (ev.t === "text") { answer += ev.v; setText(el, answer); scrollDown(); }
+        if (ev.t === "text") { answer += ev.v; el.classList.remove("wait"); setText(el, answer); scrollDown(); }
         else if (ev.t === "plan") {
           const before = plan || {};
           savedParts = Object.keys(PARTS).filter((k) => ev.v[k] && JSON.stringify(ev.v[k]) !== JSON.stringify(before[k]));
@@ -152,14 +139,15 @@ async function ask(text) {
   } catch (e) {
     if (!failed) failed = e.message === "off" ? "Todavía no estoy conectado para contestar. Falta muy poco." : "No he podido conectar. Mira si tienes cobertura y prueba otra vez.";
   }
+  el.classList.remove("wait");
   answer = answer.trim();
-  if (answer) { chat.push({ role: "assistant", content: answer, t: Date.now() }); if (speak) say(answer); }
-  else { chat.pop(); if (!failed) el.remove(); } // sin respuesta, la pregunta no se guarda: así la conversación sigue bien formada
+  if (answer) { chat.push({ role: "assistant", content: answer }); if (speak) say(answer); }
+  else chat.pop(); // sin respuesta, la pregunta no se guarda: así la conversación sigue bien formada
   if (failed) { if (answer) bubble("assistant", failed).classList.add("err"); else { setText(el, failed); el.classList.add("err"); $("ask-input").value = text; grow(); } }
   if (savedParts.length) savedNote(savedParts);
   save("baffy.chat", chat.slice(-30));
   $("ask-empty").hidden = chat.length > 0;
-  busy = false; $("b-ask-send").disabled = false; bar(); scrollDown();
+  busy = false; $("b-ask-send").disabled = false; scrollDown();
 }
 
 // Lo que el jugador cuenta hablando se guarda en baffy.notes y, si es su hándicap o su día de clase, también en su perfil.
@@ -203,9 +191,7 @@ function setSpeak(on) {
 }
 
 // ---------- pantalla ----------
-// Como en cualquier chat: el micrófono mientras no hay nada escrito, la flecha de enviar cuando lo hay.
-function bar() { const has = !!$("ask-input").value.trim(); $("b-ask-send").hidden = !!SR && !has; $("b-ask-mic").hidden = !SR || has; }
-function grow() { const t = $("ask-input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 110) + "px"; bar(); }
+function grow() { const t = $("ask-input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
 function goto(id) { document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id)); }
 function open() {
   back = (document.querySelector(".screen.active") || {}).id || "s-intro";
@@ -229,11 +215,12 @@ document.querySelectorAll("#ask-drawer [data-go]").forEach((b) => (b.onclick = (
 document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = open));
 $("b-ask-menu").onclick = openDrawer;
 $("ask-shade").onclick = closeDrawer;
+$("b-ask-new").onclick = newChat;
 $("b-ask-sheet-back").onclick = () => ($("ask-sheet").hidden = true);
 $("b-ask-send").onclick = () => ask($("ask-input").value);
 $("ask-input").oninput = grow;
 $("ask-input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask($("ask-input").value); } };
-if (SR) $("b-ask-mic").onclick = dictate;
+$("b-ask-mic").hidden = !SR; if (SR) $("b-ask-mic").onclick = dictate;
 $("b-ask-voice").hidden = !window.speechSynthesis;
 $("b-ask-profile").hidden = !(window.BaffyProfile && window.BaffyProfile.open);
 $("b-ask-voice").setAttribute("aria-pressed", String(speak)); $("ask-m-voice").textContent = speak ? "Sí" : "No";
