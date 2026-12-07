@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=17">
-<link rel="stylesheet" href="baffy.css?v=1">
+<link rel="stylesheet" href="baffy.css?v=2">
 </head>
 <body>
 
@@ -148,24 +148,48 @@
 <!-- 8. Pregúntale a Baffy -->
 <section id="s-ask" class="screen ask">
   <div class="ask-top">
-    <button class="link-btn" id="b-ask-back">Volver</button>
+    <button class="ask-round" id="b-ask-menu" aria-label="Menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 9h14M5 15h9"/></svg></button>
     <p class="wordmark">Baffy</p>
-    <button class="link-btn" id="b-ask-voice" aria-pressed="false">Voz: no</button>
+    <button class="ask-round" id="b-ask-new" aria-label="Nueva conversación"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5H7a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-5"/><path d="M17.5 4.5l2 2L12 14l-3 1 1-3z"/></svg></button>
   </div>
   <div class="ask-scroll" id="ask-scroll">
-    <div class="ask-plan" id="ask-plan" hidden></div>
+    <div class="ask-empty" id="ask-empty">
+      <h1 id="ask-hello"></h1>
+      <div class="ask-chips" id="ask-chips"></div>
+    </div>
     <div class="ask-log" id="ask-log" aria-live="polite"></div>
-    <div class="ask-chips" id="ask-chips"></div>
-    <button class="link-btn quiet" id="b-ask-new" hidden>Empezar otra conversación</button>
   </div>
   <div class="ask-bar">
-    <button class="mic" id="b-ask-mic" aria-label="Dictar" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
-    <textarea id="ask-input" rows="1" placeholder="Pregúntale a Baffy" enterkeyhint="send"></textarea>
-    <button id="b-ask-send" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></button>
+    <div class="ask-field">
+      <textarea id="ask-input" rows="1" placeholder="Pregúntale a Baffy" enterkeyhint="send"></textarea>
+      <button class="mic" id="b-ask-mic" aria-label="Dictar" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+      <button class="send" id="b-ask-send" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></button>
+    </div>
+  </div>
+
+  <!-- menú de la izquierda -->
+  <div class="ask-shade" id="ask-shade" hidden></div>
+  <nav class="ask-drawer" id="ask-drawer" aria-label="Menú de Baffy" inert>
+    <p class="wordmark">Baffy</p>
+    <button data-go="new">Nueva conversación</button>
+    <button data-go="swing">Analizar mi swing</button>
+    <p class="ask-sec">Tu plan</p>
+    <button data-go="semana">Tu semana<small id="ask-m-semana"></small></button>
+    <button data-go="mes">Tu mes<small id="ask-m-mes"></small></button>
+    <button data-go="proyeccion">A dónde puedes llegar<small id="ask-m-proyeccion"></small></button>
+    <p class="ask-sec">Ajustes</p>
+    <button data-go="voice" id="b-ask-voice" aria-pressed="false">Leer las respuestas en voz alta<small id="ask-m-voice">No</small></button>
+    <button data-go="home" class="ask-foot">Volver al inicio</button>
+  </nav>
+
+  <!-- una parte del plan, a pantalla completa -->
+  <div class="ask-sheet" id="ask-sheet" hidden>
+    <div class="ask-top"><button class="ask-round" id="b-ask-sheet-back" aria-label="Volver a la conversación"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><p class="wordmark"></p><span class="ask-round ghost"></span></div>
+    <div class="ask-sheet-body" id="ask-sheet-body"></div>
   </div>
 </section>
 
 <script type="module" src="app.js?v=17b"></script>
-<script type="module" src="baffy.js?v=1"></script>
+<script type="module" src="baffy.js?v=2"></script>
 </body>
 </html>

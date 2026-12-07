@@ -36,7 +36,9 @@ function context() {
 }
 
 // ---------- pintar ----------
-const SUGGEST = ["¿Cómo ves mi swing?", "¿Qué trabajo esta semana?", "Prepárame el mes", "¿A qué hándicap puedo llegar?"];
+const SUGGEST = ["¿Cómo ves mi swing?", "¿Qué trabajo esta semana?", "¿A qué hándicap puedo llegar?"];
+const PARTS = { semana: "Tu semana", mes: "Tu mes", proyeccion: "A dónde puedes llegar" };
+const WANT = { semana: "Prepárame la semana", mes: "Prepárame el mes", proyeccion: "¿A qué hándicap puedo llegar?" };
 
 function bubble(role, text) {
   const d = document.createElement("div");
@@ -52,40 +54,52 @@ function setText(el, text) {
 }
 function scrollDown() { const l = $("ask-scroll"); l.scrollTop = l.scrollHeight; }
 
-function renderPlan() {
-  const box = $("ask-plan");
-  if (!plan || (!plan.semana && !plan.mes && !plan.proyeccion)) { box.hidden = true; return; }
-  const s = plan.semana, m = plan.mes, p = plan.proyeccion;
-  let h = "";
-  if (s) h += `<details${plan.fresh ? " open" : ""}><summary><small>Tu semana</small><b>${esc(s.titulo)}</b><span>${s.bolas} bolas · ${s.minutos} min</span></summary>` +
-    `<p class="why">${esc(s.porque)}</p><ol>` + s.bloques.map((b) => `<li><b>${esc(b.nombre)}</b><i>${b.bolas} bolas</i>${b.piensa ? `<span class="think">Piensa en: ${esc(b.piensa)}</span>` : ""}<span>${esc(b.ejercicio)}</span></li>`).join("") + `</ol></details>`;
-  if (m) h += `<details><summary><small>Tu mes</small><b>${esc(m.objetivo)}</b></summary><p class="why">${esc(m.como)}</p></details>`;
-  if (p) h += `<details><summary><small>A dónde puedes llegar</small><b>${esc(p.frase)}</b></summary><ul>${p.condiciones.map((c) => `<li>${esc(c)}</li>`).join("")}</ul><p class="why">Es una estimación, no una promesa. La revisamos cada mes.</p></details>`;
-  box.innerHTML = h; box.hidden = false;
+// El plan no se enseña en la conversación: queda un aviso corto que lo abre, y vive en el menú.
+function savedNote(parts) {
+  parts.forEach((k) => {
+  const b = document.createElement("button");
+  b.className = "ask-saved";
+  b.innerHTML = `<span><b>${PARTS[k]}</b>, en tu plan</span><i>Ver</i>`;
+  b.onclick = () => openSheet(k);
+  $("ask-log").appendChild(b);
+  });
+}
+function planLine(k) {
+  const p = plan && plan[k];
+  return !p ? "Pídeselo a Baffy" : k === "semana" ? `${p.titulo} · ${p.bolas} bolas` : k === "mes" ? p.objetivo : p.frase;
+}
+function openSheet(k) {
+  const p = plan && plan[k];
+  if (!p) { closeDrawer(); return ask(WANT[k]); }
+  let h = `<p class="over">${PARTS[k]}</p>`;
+  if (k === "semana") h += `<h1>${esc(p.titulo)}</h1><p class="meta">${p.bolas} bolas · ${p.minutos} min</p><p class="why">${esc(p.porque)}</p>` +
+    p.bloques.map((b, i) => `<div class="ask-block"><small>${i + 1} · ${b.bolas} bolas</small><b>${esc(b.nombre)}</b>${b.piensa ? `<span class="think">Piensa en: ${esc(b.piensa)}</span>` : ""}<span>${esc(b.ejercicio)}</span></div>`).join("");
+  else if (k === "mes") h += `<h1>${esc(p.objetivo)}</h1><p class="why">${esc(p.como)}</p>`;
+  else h += `<h1>${esc(p.frase)}</h1><ul>${p.condiciones.map((c) => `<li>${esc(c)}</li>`).join("")}</ul><p class="why">Es una estimación, no una promesa. La revisamos cada mes.</p>`;
+  h += `<button class="btn ghost" id="b-ask-change">Cambiarlo hablando con Baffy</button>`;
+  $("ask-sheet-body").innerHTML = h; $("ask-sheet-body").scrollTop = 0;
+  $("b-ask-change").onclick = () => { $("ask-sheet").hidden = true; $("ask-input").focus(); };
+  closeDrawer(); $("ask-sheet").hidden = false;
 }
 
 function render() {
   $("ask-log").innerHTML = "";
-  if (!chat.length) bubble("assistant", hello());
   chat.forEach((m) => bubble(m.role, m.content));
+  const name = (load("baffy.profile", {}).name || "").split(" ")[0];
+  $("ask-hello").textContent = name ? `¿Qué trabajamos hoy, ${name}?` : "¿Qué trabajamos hoy?";
   $("ask-chips").innerHTML = SUGGEST.map((s) => `<button>${s}</button>`).join("");
   $("ask-chips").querySelectorAll("button").forEach((b) => (b.onclick = () => ask(b.textContent)));
-  $("ask-chips").hidden = chat.length > 0;
-  $("b-ask-new").hidden = !chat.length;
-  renderPlan(); scrollDown();
-}
-function hello() {
-  const n = load("baffy.sessions", []).length, name = (load("baffy.profile", {}).name || "").split(" ")[0];
-  const hi = name ? `Hola, ${name}.` : "Hola.";
-  return n ? `${hi} Tengo delante tus ${n === 1 ? "swings de la última sesión" : `últimas ${n} sesiones`}. Pregúntame lo que quieras de tu swing, o dime que te prepare la semana.`
-    : `${hi} Todavía no te he visto pegar. Grábate unos swings y te digo qué veo. Mientras, pregúntame lo que quieras.`;
+  $("ask-empty").hidden = chat.length > 0;
+  Object.keys(PARTS).forEach((k) => ($("ask-m-" + k).textContent = planLine(k)));
+  scrollDown();
 }
 
 // ---------- hablar con el servidor ----------
 async function ask(text) {
   text = text.trim();
   if (!text || busy) return;
-  busy = true; $("ask-input").value = ""; grow(); $("ask-chips").hidden = true; $("b-ask-send").disabled = true;
+  busy = true; $("ask-input").value = ""; grow(); $("ask-empty").hidden = true; $("ask-sheet").hidden = true; $("b-ask-send").disabled = true;
+  let savedParts = [];
   chat.push({ role: "user", content: text }); bubble("user", text);
   const el = bubble("assistant", ""); el.classList.add("wait"); scrollDown();
   let answer = "", failed = "";
@@ -109,7 +123,12 @@ async function ask(text) {
         if (!line.startsWith("data: ")) continue;
         const ev = JSON.parse(line.slice(6));
         if (ev.t === "text") { answer += ev.v; el.classList.remove("wait"); setText(el, answer); scrollDown(); }
-        else if (ev.t === "plan") { plan = { ...ev.v, fecha: Date.now(), fresh: true }; save("baffy.plan", plan); renderPlan(); }
+        else if (ev.t === "plan") {
+          const before = plan || {};
+          savedParts = Object.keys(PARTS).filter((k) => ev.v[k] && JSON.stringify(ev.v[k]) !== JSON.stringify(before[k]));
+          plan = { ...ev.v, fecha: Date.now() }; save("baffy.plan", plan);
+          Object.keys(PARTS).forEach((k) => ($("ask-m-" + k).textContent = planLine(k)));
+        }
         else if (ev.t === "dato") remember(ev.v);
         else if (ev.t === "error") failed = ev.v;
       }
@@ -122,9 +141,10 @@ async function ask(text) {
   if (answer) { chat.push({ role: "assistant", content: answer }); if (speak) say(answer); }
   else chat.pop(); // sin respuesta, la pregunta no se guarda: así la conversación sigue bien formada
   if (failed) { if (answer) bubble("assistant", failed).classList.add("err"); else { setText(el, failed); el.classList.add("err"); $("ask-input").value = text; grow(); } }
-  if (plan) { delete plan.fresh; }
+  if (savedParts.length) savedNote(savedParts);
   save("baffy.chat", chat.slice(-30));
-  busy = false; $("b-ask-send").disabled = false; $("b-ask-new").hidden = !chat.length; scrollDown();
+  $("ask-empty").hidden = chat.length > 0;
+  busy = false; $("b-ask-send").disabled = false; scrollDown();
 }
 
 // Lo que el jugador cuenta hablando se guarda en baffy.notes y, si es su hándicap o su día de clase, también en su perfil.
@@ -163,28 +183,39 @@ function say(text) {
 function setSpeak(on) {
   speak = on; localStorage.setItem("baffy.voz", on ? "si" : "no");
   $("b-ask-voice").setAttribute("aria-pressed", String(on));
-  $("b-ask-voice").textContent = on ? "Voz: sí" : "Voz: no";
+  $("ask-m-voice").textContent = on ? "Sí" : "No";
   if (window.speechSynthesis) { speechSynthesis.cancel(); if (on) speechSynthesis.speak(new SpeechSynthesisUtterance("")); } // el iPhone solo deja hablar tras un toque
 }
 
 // ---------- pantalla ----------
 function grow() { const t = $("ask-input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+function goto(id) { document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id)); }
 function open() {
   back = (document.querySelector(".screen.active") || {}).id || "s-intro";
-  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === "s-ask"));
-  render();
+  $("ask-sheet").hidden = true; closeDrawer();
+  goto("s-ask"); render();
 }
-function close() {
-  if (window.speechSynthesis) speechSynthesis.cancel();
-  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === back));
-}
+function close() { if (window.speechSynthesis) speechSynthesis.cancel(); closeDrawer(); goto(back === "s-ask" ? "s-intro" : back); }
+function openDrawer() { $("ask-shade").hidden = false; $("ask-drawer").inert = false; $("ask-drawer").classList.add("open"); }
+function closeDrawer() { $("ask-shade").hidden = true; $("ask-drawer").inert = true; $("ask-drawer").classList.remove("open"); }
+function newChat() { if (busy) return; chat = []; save("baffy.chat", chat); $("ask-sheet").hidden = true; closeDrawer(); render(); }
 
+const GO = {
+  new: newChat,
+  swing: () => { close(); goto("s-intro"); $("b-start").click(); },
+  semana: () => openSheet("semana"), mes: () => openSheet("mes"), proyeccion: () => openSheet("proyeccion"),
+  voice: () => setSpeak(!speak),
+  home: () => { back = "s-intro"; close(); },
+};
+document.querySelectorAll("#ask-drawer [data-go]").forEach((b) => (b.onclick = () => GO[b.dataset.go]()));
 document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = open));
-$("b-ask-back").onclick = close;
+$("b-ask-menu").onclick = openDrawer;
+$("ask-shade").onclick = closeDrawer;
+$("b-ask-new").onclick = newChat;
+$("b-ask-sheet-back").onclick = () => ($("ask-sheet").hidden = true);
 $("b-ask-send").onclick = () => ask($("ask-input").value);
 $("ask-input").oninput = grow;
 $("ask-input").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask($("ask-input").value); } };
-$("b-ask-new").onclick = () => { chat = []; save("baffy.chat", chat); render(); };
 $("b-ask-mic").hidden = !SR; if (SR) $("b-ask-mic").onclick = dictate;
-$("b-ask-voice").hidden = !window.speechSynthesis; $("b-ask-voice").onclick = () => setSpeak(!speak);
-$("b-ask-voice").setAttribute("aria-pressed", String(speak)); $("b-ask-voice").textContent = speak ? "Voz: sí" : "Voz: no";
+$("b-ask-voice").hidden = !window.speechSynthesis;
+$("b-ask-voice").setAttribute("aria-pressed", String(speak)); $("ask-m-voice").textContent = speak ? "Sí" : "No";
