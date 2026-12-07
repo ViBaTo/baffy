@@ -3,7 +3,8 @@
 // invitaciones y búsqueda en la federación llegarán cuando lo haya.
 //
 // Claves:
-//   baffy.profile  { name, club, hcp, coachHcp, classDay, since }
+//   baffy.profile  { name, surname, email, phone, club, hcp, coachHcp, classDay, since, licence, hcpDate, hcpChecked }  (al entrar solo se piden los cuatro primeros;
+//                  licence, hcpDate y hcpChecked salen de la consulta de la federación y no salen del móvil)
 //   baffy.log      [{ id, date, n, counts:{fallo:n}, tempo:bool, front, side, ball }]  una entrada por sesión
 //   baffy.progress resumen calculado (puntos, palos, hándicap de swing, estado de cada problema, hitos)
 //   baffy.clubs    cuántos palos se han celebrado ya
@@ -265,23 +266,115 @@ document.body.insertAdjacentHTML("beforeend", `
   <div class="btn-row sticky"><button class="btn" id="pf-share">Compartir mi ficha</button><button class="btn ghost" id="pf-back">Volver</button></div>
 </section>
 <section id="s-profile-edit" class="screen">
-  <div class="sum-head"><p class="over">Tu ficha de socio</p><h1>Cuatro cosas y ya está.</h1><p class="lead">Se guardan solo en este móvil.</p></div>
+  <div class="sum-head"><p class="over">Tu ficha de socio</p><h1>Tus datos</h1></div>
   <div class="pf-form">
-    <label>Nombre y apellidos<input id="pf-name" autocomplete="name" placeholder="Como figura en tu licencia"></label>
-    <label>Tu club<input id="pf-club" placeholder="Si tienes"></label>
-    <label>Hándicap de tu licencia<input id="pf-hcp" inputmode="decimal" placeholder="Por ejemplo, 36"><small>Si no lo sabes, <a href="https://rfegolf.es/consulta-handicap" target="_blank" rel="noopener">míralo en la federación</a> con tu nombre. Sin licencia, déjalo vacío.</small></label>
-    <label>¿Tu profesor te ha dicho otro?<input id="pf-coach" inputmode="decimal" placeholder="Por ejemplo, 28"><small>Muchos principiantes juegan mejor de lo que dice su licencia. Si no tienes profesor, déjalo vacío.</small></label>
-    <label id="pf-inv-l">Código de invitación<input id="pf-inv" autocapitalize="characters" autocomplete="off" placeholder="Seis letras y números"><small>Con invitación entras como socio: tu número y diez invitaciones para repartir. Sin ella puedes usar Baffy igual.</small></label>
+    <label>Nombre<input id="pf-name" autocomplete="given-name"></label>
+    <label>Apellidos<input id="pf-surname" autocomplete="family-name"></label>
+    <label>Correo<input id="pf-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none"></label>
+    <label>Teléfono<input id="pf-phone" type="tel" inputmode="tel" autocomplete="tel"></label>
+    <p class="pf-sep">Tu golf. Todo esto es opcional y puedes rellenarlo cuando quieras.</p>
+    <label>Tu club<input id="pf-club"></label>
+    <label>Hándicap de tu licencia<input id="pf-hcp" inputmode="decimal" placeholder="Por ejemplo, 36"><small>Si no lo sabes, <button type="button" class="link-btn inline" id="pf-findhcp">te busco en la federación</button> con tu nombre.</small></label>
+    <label>Si tienes profesor, ¿qué hándicap dice que juegas?<input id="pf-coach" inputmode="decimal" placeholder="Por ejemplo, 28"></label>
     <label>Día de clase<select id="pf-day"><option value="">No tengo clase fija</option><option value="1">Lunes</option><option value="2">Martes</option><option value="3">Miércoles</option><option value="4">Jueves</option><option value="5">Viernes</option><option value="6">Sábado</option><option value="0">Domingo</option></select></label>
     <p class="note" id="pf-msg"></p>
   </div>
   <div class="btn-row sticky"><button class="btn" id="pf-save">Guardar</button><button class="btn ghost" id="pf-cancel">Ahora no</button></div>
 </section>
+<section id="s-hcp" class="screen join hcp">
+  <button class="back" id="hc-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <p class="wordmark">Baffy</p>
+  <h1>Tu hándicap</h1>
+  <p class="sub">Te busco en la federación por tu nombre. Tú solo me dices quién eres.</p>
+  <form class="field code" id="hc-form"><input id="hc-q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Nombre y apellidos"><button id="hc-go">Buscar</button></form>
+  <p class="help" id="hc-help"></p>
+  <div class="hc-list" id="hc-list"></div>
+  <div class="hc-foot"><button class="link-btn" id="hc-manual">Prefiero escribirlo yo</button><button class="link-btn" id="hc-skip">Ahora no</button></div>
+</section>
 <div id="pf-ceremony" class="ceremony" hidden></div>`);
+
+// La puerta: decidido por Vicente el 7-dic, sin invitación no se pasa de la portada.
+// Es una puerta de cortesía (vive en la app, no protege datos): los datos de socios están en el servidor.
+// Dos pasos, con estructura tomada de Mobbin: el código solo (Aave, "Invite Code") y después cuatro datos (OpenTable, "Welcome to OpenTable").
+function gate() {
+  const s = $("s-intro"), body = s && s.querySelector(".intro-body");
+  if (!body || member()) return;
+  s.classList.add("locked");
+  body.insertAdjacentHTML("beforeend", `<div class="gate"><p class="lead">Se entra por invitación de un socio.</p><button class="btn light" id="gate-open">Tengo una invitación</button><p class="gate-foot">¿No tienes? Pídesela a un socio de Baffy.</p></div>`);
+  document.body.insertAdjacentHTML("beforeend", `
+<section id="s-join-code" class="screen join">
+  <button class="back" id="jc-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <p class="wordmark">Baffy</p>
+  <h1>Tu invitación</h1>
+  <p class="sub">Escribe el código que te ha enviado un socio.</p>
+  <div class="field code"><input id="jc-code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="6" placeholder="Código"><button id="jc-paste">Pegar</button></div>
+  <p class="help" id="jc-help"></p>
+  <button class="btn" id="jc-go" disabled>Continuar</button>
+</section>
+<section id="s-join-data" class="screen join">
+  <button class="back" id="jd-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <p class="wordmark">Baffy</p>
+  <h1>Crea tu ficha</h1>
+  <p class="sub" id="jd-sub">Cuatro datos y estás dentro.</p>
+  <div class="fields">
+    <input id="jd-name" autocomplete="given-name" placeholder="Nombre">
+    <input id="jd-surname" autocomplete="family-name" placeholder="Apellidos">
+    <input id="jd-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" placeholder="Correo">
+    <div class="tel"><span>+34</span><input id="jd-phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="Teléfono"></div>
+  </div>
+  <p class="help err" id="jd-msg"></p>
+  <button class="btn" id="jd-go">Continuar</button>
+  <p class="legal">Baffy guarda estos datos solo para tu ficha de socio y para avisarte de lo tuyo. Puedes pedir que se borren cuando quieras.</p>
+</section>`);
+  const code = $("jc-code"), go = $("jc-go");
+  const clean = () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6); go.disabled = code.value.length < 6; $("jc-help").classList.remove("err"); $("jc-help").textContent = ""; };
+  code.value = localStorage.getItem("baffy.inv") || ""; clean(); code.oninput = clean;
+  $("gate-open").onclick = () => { show("s-join-code"); if (!code.value) code.focus(); };
+  $("jc-back").onclick = () => show("s-intro");
+  $("jd-back").onclick = () => show("s-join-code");
+  $("jc-paste").onclick = async () => { try { code.value = await navigator.clipboard.readText(); clean(); } catch { code.focus(); } };
+  const fail = (el, e) => { el.classList.add("err"); el.textContent = e.message === "INV_USED" ? "Esa invitación ya la ha usado otra persona. Pide otra a quien te invitó." : e.message === "INV_NOT_FOUND" ? "No encuentro esa invitación. Revisa el código." : "No he podido conectar. Comprueba que tienes internet y prueba otra vez."; };
+  go.onclick = async () => {
+    go.disabled = true;
+    try {
+      const c = await api({ action: "check", code: code.value });
+      $("jd-sub").textContent = c.by ? `Te invita el socio n.º ${String(c.by).padStart(4, "0")}. Cuatro datos y estás dentro.` : "Cuatro datos y estás dentro.";
+      show("s-join-data"); $("jd-name").focus();
+    } catch (e) { fail($("jc-help"), e); }
+    go.disabled = code.value.length < 6;
+  };
+  document.querySelectorAll("#s-join-data input").forEach((i) => i.addEventListener("input", () => ($("jd-msg").textContent = "")));
+  $("jd-go").onclick = async () => {
+    const v = (id) => $(id).value.trim(), msg = $("jd-msg"), b = $("jd-go");
+    const d = { name: v("jd-name"), surname: v("jd-surname"), email: v("jd-email").toLowerCase(), phone: v("jd-phone").replace(/[^0-9+]/g, "") };
+    msg.classList.add("err");
+    if (!d.name || !d.surname) { msg.textContent = "Escribe tu nombre y tus apellidos."; return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { msg.textContent = "Revisa el correo."; return; }
+    if (d.phone.replace(/\D/g, "").length < 9) { msg.textContent = "Revisa el teléfono."; return; }
+    if (!d.phone.startsWith("+")) d.phone = "+34" + d.phone;
+    b.disabled = true; msg.textContent = "";
+    try {
+      const pr = { ...read("baffy.profile", {}), ...d, since: read("baffy.profile", {}).since || Date.now() };
+      const c = await api({ action: "join", code: code.value, profile: pr });
+      write("baffy.profile", pr); write("baffy.member", c); localStorage.removeItem("baffy.inv");
+      body.querySelector(".gate").remove(); s.classList.remove("locked");
+      show("s-intro"); welcome(c);
+    } catch (e) { fail(msg, e); }
+    b.disabled = false;
+  };
+}
+function welcome(c) {
+  const el = $("pf-ceremony");
+  el.innerHTML = `<div class="cer-in"><p class="over">Bienvenido a Baffy</p><h1>${socio(c)}</h1><p class="lead">Ese número ya es tuyo y no cambia. Tienes diez invitaciones para repartir: están en tu perfil.</p><button class="btn" id="cer-ok">Empezar</button></div>`;
+  el.hidden = false; el.querySelectorAll(".cer-in > *").forEach((n, i) => (n.style.animationDelay = `${0.1 + i * 0.5}s`));
+  $("cer-ok").onclick = () => { el.hidden = true; el.innerHTML = ""; findHcp("s-intro", true); };
+}
+const fullName = (pr) => [pr && pr.name, pr && pr.surname].filter(Boolean).join(" ");
 
 // Entradas al perfil: en la bienvenida y en el resumen de la sesión.
 const intro = document.querySelector("#s-intro .intro-body");
 if (intro) { intro.insertAdjacentHTML("beforeend", `<button class="link-btn" id="b-profile">Mi perfil</button>`); $("b-profile").onclick = () => open("s-intro"); }
+gate();
 const stats = $("sum-stats");
 if (stats) stats.insertAdjacentHTML("beforebegin", `<div class="sum-card pf-sum" id="sum-progress" hidden></div>`);
 
@@ -305,18 +398,18 @@ export function open(from) {
   if (from) backTo = from;
   const pr = read("baffy.profile", null), p = snapshot(compute());
   if (!pr && !p.sessions) return edit(backTo);
-  const name = (pr && pr.name) || "Tu nombre", hcp = pr ? num(pr.hcp) : null, mb = member();
+  const name = fullName(pr) || "Tu nombre", hcp = pr ? num(pr.hcp) : null, mb = member();
   const two = hcp !== null && p.swingHcp !== null;
   $("pf-body").innerHTML = `
   <div class="ficha">
     <div class="ficha-top"><span>Baffy</span><span>${mb ? socio(mb) : "Ficha de socio"}</span></div>
     <h1>${esc(name)}</h1>
-    <p class="ficha-club">${esc((pr && pr.club) || "Sin club todavía")}</p>
+    ${pr && pr.club ? `<p class="ficha-club">${esc(pr.club)}</p>` : ""}
     <div class="ficha-hcp">
       <div><small>Tu licencia dice</small><b>${hcp !== null ? fmtH(hcp) : "—"}</b></div>
       <div class="now"><small>Tu swing juega como un</small><b>${p.swingHcp !== null ? p.swingHcp : "—"}</b></div>
     </div>
-    <p class="ficha-line">${two && hcp - p.swingHcp >= 1 ? `Tienes ${Math.round(hcp - p.swingHcp)} golpes esperándote en el campo.` : hcp === null ? "Añade el hándicap de tu licencia para ver tus dos números." : "Baffy todavía te está conociendo. El segundo número aparece cuando superes tu primer problema."}</p>
+    <p class="ficha-line">${two && hcp - p.swingHcp >= 1 ? `Tienes ${Math.round(hcp - p.swingHcp)} golpes esperándote en el campo.` : hcp === null ? `<button class="link-btn inline" id="pf-addhcp">Añade el hándicap de tu licencia</button> para ver tus dos números.` : "Baffy todavía te está conociendo. El segundo número aparece cuando superes tu primer problema."}</p>
     ${p.idle ? `<p class="ficha-warn">Llevas ${p.idleWeeks} semanas sin practicar y tu swing empieza a notarlo.</p>` : p.idleWeeks === 3 && p.swingHcp !== null ? `<p class="ficha-warn">Llevas tres semanas sin practicar. Tu ${p.swingHcp} empieza a peligrar.</p>` : ""}
     <div class="ficha-foot"><span>Con Baffy desde ${mes(p.since)}</span><button class="link-btn" id="pf-edit">Editar</button></div>
   </div>
@@ -335,13 +428,14 @@ export function open(from) {
   ${mb ? `<p class="sum-section">Tus invitaciones · ${mb.invitations.filter((i) => !i.used).length} por repartir</p>
   <div class="inv-grid">${mb.invitations.map((i) => `<button class="inv${i.used ? " used" : ""}" data-inv="${i.code}" ${i.used ? "disabled" : ""}><b>${i.code}</b><span>${i.used ? "Usada" : "Enviar"}</span></button>`).join("")}</div>
   <p class="sum-note pad">Cada invitación sirve para una persona. Quien entra con la tuya aparece como invitado por el socio n.º ${String(mb.number).padStart(4, "0")}.</p>`
-  : `<div class="sum-card"><p class="sum-drill-title">¿Tienes invitación?</p><p class="sum-note">Con ella entras como socio: tu número y diez invitaciones para repartir.</p><button class="btn small" id="pf-join">Poner mi código</button></div>`}
+  : ""}
 
   <p class="sum-section">Tus hitos</p>
   ${p.hitos.length ? `<div class="pf-list">${p.hitos.map((h) => `<div class="pf-row hito"><span><b>${esc(h.text)}</b><span>${fecha(h.date)}</span></span></div>`).join("")}</div>` : `<p class="sum-note pad">Aquí se quedan, con su fecha, los días que recordarás.</p>`}
   `;
   $("pf-edit").onclick = () => edit("s-profile");
-  if ($("pf-join")) $("pf-join").onclick = () => edit("s-profile");
+  if ($("pf-addhcp")) $("pf-addhcp").onclick = () => findHcp("s-profile");
+  refreshHcp();
   document.querySelectorAll("#pf-body .inv:not(.used)").forEach((b) => (b.onclick = () => invite(b.dataset.inv, mb)));
   // Trae del servidor qué invitaciones se han usado ya; si cambia algo, se vuelve a pintar.
   if (mb && !open.fresh) sync("me").then((n) => { if (n && JSON.stringify(n.invitations) !== JSON.stringify(mb.invitations) && $("s-profile").classList.contains("active")) { open.fresh = true; open(); open.fresh = false; } });
@@ -349,40 +443,92 @@ export function open(from) {
   document.querySelectorAll("#pf-body .bag-slot.got").forEach((b) => (b.onclick = () => ceremony(CLUBS[+b.dataset.club], +b.dataset.club + 1, true)));
   show("s-profile");
 }
+// ---------- hándicap de la licencia (consulta pública de la federación) ----------
+// El móvil del jugador pregunta a la misma consulta pública que usa la página de la federación
+// (rfegolf.es/consulta-handicap), con su nombre. No pasa por el servidor de Baffy y solo se guarda lo del propio jugador.
+// SIN PROBAR contra la federación de verdad: si no deja (red, permisos), se escribe a mano.
+const RFEG = "https://rfegolf.es/wp-json/handicap-search/v1/search";
+const RFEG_PAGE = "https://rfegolf.es/consulta-handicap";
+const LEVEL = { P: "Profesional", S: "Sénior", M: "Mayor", J: "Júnior", C: "Cadete", I: "Infantil", A: "Alevín", B: "Benjamín" };
+const hcpOf = (d) => { const v = parseFloat(d.handicap); return Number.isFinite(v) && v <= 54 ? v : null; };
+async function rfeg(q, size = 10) {
+  const r = await fetch(`${RFEG}?q=${encodeURIComponent(q)}&size=${size}`, { headers: { Accept: "application/json" } });
+  if (r.status === 429) throw new Error("BUSY");
+  if (!r.ok) throw new Error("RFEG");
+  const j = await r.json(), hits = Array.isArray(j?.data?.hits) ? j.data.hits : [];
+  return { found: Number(j?.data?.found) || hits.length, list: hits.map((h) => h.document || h).filter((d) => d.full_name && d.guid_licence) };
+}
+function takeHcp(d) {
+  const pr = read("baffy.profile", {}), h = hcpOf(d);
+  write("baffy.profile", { ...pr, licence: String(d.guid_licence), hcp: h ?? pr.hcp ?? null, club: d.club_title || pr.club || "", hcpDate: d.date_hdc_updated_at || null, hcpChecked: Date.now(), since: pr.since || Date.now() });
+  sync();
+}
+function findHcp(from, auto) {
+  const pr = read("baffy.profile", {}), q = $("hc-q"), help = $("hc-help"), list = $("hc-list");
+  const leave = () => (from === "s-profile" ? open() : show(from));
+  q.value = fullName(pr); help.textContent = ""; help.className = "help"; list.innerHTML = "";
+  $("hc-back").onclick = leave; $("hc-skip").onclick = leave;
+  $("hc-manual").onclick = () => { edit(from); $("pf-hcp").scrollIntoView({ block: "center" }); $("pf-hcp").focus(); };
+  let turn = 0;
+  const run = async () => {
+    const term = q.value.trim().replace(/\s+/g, " "), mine = ++turn;
+    list.innerHTML = "";
+    if (term.length < 5) { help.textContent = "Escribe tu nombre y tus apellidos."; return; }
+    help.className = "help"; help.textContent = "Buscando en la federación…";
+    try {
+      const { found, list: docs } = await rfeg(term);
+      if (mine !== turn) return;
+      if (!docs.length) { help.textContent = "No te encuentro con ese nombre. Prueba con tus dos apellidos, o como aparece en tu licencia."; return; }
+      help.textContent = docs.length === 1 ? "¿Eres tú?" : found > docs.length ? `Hay ${found} personas con ese nombre. Añade tu segundo apellido para afinar, o tócate si ya te ves.` : "¿Cuál eres tú?";
+      list.innerHTML = docs.map((d, i) => { const h = hcpOf(d); return `<button class="hc-item" data-i="${i}"><span><b>${esc(d.full_name)}</b><span>${esc(d.guid_licence)}${d.federation_title ? " · " + esc(d.federation_title) : ""}</span>${d.club_title ? `<span>${esc(d.club_title)}</span>` : ""}<span>${[LEVEL[d.level_code], d.date_hdc_updated_at && !isNaN(new Date(d.date_hdc_updated_at)) ? "al día el " + new Date(d.date_hdc_updated_at).toLocaleDateString("es-ES") : ""].filter(Boolean).join(" · ")}</span></span><i>${h !== null ? fmtH(h) : "—"}</i><em>Soy yo</em></button>`; }).join("");
+      list.querySelectorAll(".hc-item").forEach((b) => (b.onclick = () => { takeHcp(docs[+b.dataset.i]); open(from === "s-profile" ? undefined : from); }));
+    } catch (e) {
+      if (mine !== turn) return;
+      help.className = "help err";
+      help.innerHTML = e.message === "BUSY" ? "La federación pide un respiro. Espera unos segundos y vuelve a buscar." : `Ahora no llego a la federación. Puedes <a href="${RFEG_PAGE}" target="_blank" rel="noopener">mirarlo en su página</a> y escribirlo tú.`;
+    }
+  };
+  $("hc-form").onsubmit = (e) => { e.preventDefault(); q.blur(); run(); };
+  show("s-hcp");
+  if (auto && q.value.trim().length >= 5) run();
+}
+// Una vez a la semana, al abrir el perfil, se vuelve a mirar el hándicap de la licencia guardada. Si ha cambiado, se actualiza.
+async function refreshHcp() {
+  const pr = read("baffy.profile", {});
+  if (!pr.licence || refreshHcp.busy || Date.now() - (pr.hcpChecked || 0) < 7 * 864e5) return;
+  refreshHcp.busy = true;
+  try {
+    const d = (await rfeg(pr.licence, 5)).list.find((x) => String(x.guid_licence) === String(pr.licence));
+    const now = read("baffy.profile", {});
+    if (d) { const h = hcpOf(d), changed = h !== null && h !== num(now.hcp);
+      write("baffy.profile", { ...now, hcp: h ?? now.hcp, hcpDate: d.date_hdc_updated_at || now.hcpDate || null, hcpChecked: Date.now() });
+      if (changed) { sync(); if ($("s-profile").classList.contains("active")) open(); } }
+    else write("baffy.profile", { ...now, hcpChecked: Date.now() });
+  } catch {}
+  refreshHcp.busy = false;
+}
 const fmtH = (h) => (Number.isInteger(h) ? String(h) : h.toFixed(1).replace(".", ","));
 
 function edit(from) {
   const pr = read("baffy.profile", {});
-  $("pf-name").value = pr.name || ""; $("pf-club").value = pr.club || ""; $("pf-hcp").value = pr.hcp ?? ""; $("pf-coach").value = pr.coachHcp ?? ""; $("pf-day").value = pr.classDay ?? "";
-  const mb = member();
-  $("pf-inv-l").hidden = !!mb; $("pf-inv").value = mb ? "" : localStorage.getItem("baffy.inv") || ""; $("pf-msg").textContent = "";
+  for (const [id, k] of [["pf-name", "name"], ["pf-surname", "surname"], ["pf-email", "email"], ["pf-phone", "phone"], ["pf-club", "club"], ["pf-hcp", "hcp"], ["pf-coach", "coachHcp"], ["pf-day", "classDay"]]) $(id).value = pr[k] ?? "";
+  $("pf-msg").textContent = "";
+  $("pf-findhcp").onclick = () => findHcp(from === "s-profile" ? "s-profile" : from);
   $("pf-cancel").onclick = () => (from === "s-profile" ? open() : show(from));
-  $("pf-save").onclick = async () => {
-    const h = num($("pf-hcp").value), c = num($("pf-coach").value);
-    write("baffy.profile", { ...pr, name: $("pf-name").value.trim(), club: $("pf-club").value.trim(), hcp: h === null ? null : Math.min(54, Math.max(-5, h)), coachHcp: c === null ? null : Math.min(54, Math.max(-5, c)),
+  $("pf-save").onclick = () => {
+    const h = num($("pf-hcp").value), c = num($("pf-coach").value), v = (id) => $(id).value.trim();
+    write("baffy.profile", { ...pr, name: v("pf-name"), surname: v("pf-surname"), email: v("pf-email").toLowerCase(), phone: v("pf-phone"), club: v("pf-club"),
+      hcp: h === null ? null : Math.min(54, Math.max(-5, h)), coachHcp: c === null ? null : Math.min(54, Math.max(-5, c)),
       classDay: $("pf-day").value === "" ? null : +$("pf-day").value, since: pr.since || (read("baffy.log", [])[0] || {}).date || Date.now() });
     if (from !== "s-profile") backTo = from;
-    const code = $("pf-inv").value.trim().toUpperCase();
-    if (!mb && code) {
-      const b = $("pf-save"); b.disabled = true; $("pf-msg").textContent = "";
-      try {
-        const c = await api({ action: "join", code, profile: read("baffy.profile", {}) });
-        write("baffy.member", c); localStorage.removeItem("baffy.inv");
-      } catch (e) {
-        b.disabled = false;
-        $("pf-msg").textContent = e.message === "INV_USED" ? "Esa invitación ya la ha usado otra persona. Pide otra a quien te invitó." : e.message === "INV_NOT_FOUND" ? "No encuentro esa invitación. Revisa el código." : "No he podido conectar. Tu ficha está guardada en el móvil. Prueba otra vez en un rato.";
-        return;
-      }
-      b.disabled = false;
-    } else sync();
-    open();
+    sync(); open();
   };
   show("s-profile-edit");
 }
 $("pf-back").onclick = () => show(backTo);
 async function invite(code, mb) {
   const url = `${location.origin}${location.pathname}?inv=${code}`;
-  const text = `Te invito a Baffy, mi profesor de golf para los días que practico solo. Se entra con invitación y esta es la tuya: ${code}`;
+  const text = `Te invito a Baffy, mi profesor de golf para los días que practico solo. Se entra con invitación de un socio. Soy el n.º ${String(mb.number).padStart(4, "0")} y esta es una de mis diez: ${code}`;
   try {
     if (navigator.share) await navigator.share({ text, url });
     else { await navigator.clipboard.writeText(`${text} ${url}`); const b = document.querySelector(`.inv[data-inv="${code}"] span`); if (b) b.textContent = "Copiada"; }
@@ -431,7 +577,7 @@ function paintBA(x, W, H, k, A, D, a, d, t) {
     label(`ANTES · ${dia(a.date)}`, 80, 156, INK); label(`HOY · ${dia(d.date)}`, 80 + PW + 16, 156, GR);
     x.font = serif(84); x.fillStyle = INK; x.fillText(PAST[k], 64, 140 + PH + 130);
     x.fillStyle = GR; x.fillText("Ya no.", 64, 140 + PH + 230);
-    const pr = read("baffy.profile", {}); x.font = sans(26, 500); x.fillStyle = MUT; x.fillText([pr.name, pr.club].filter(Boolean).join(" · "), 64, H - 70);
+    const pr = read("baffy.profile", {}); x.font = sans(26, 500); x.fillStyle = MUT; x.fillText([fullName(pr), pr.club].filter(Boolean).join(" · "), 64, H - 70);
   }
 }
 async function openBeforeAfter(k, a, d) {
@@ -494,7 +640,7 @@ export async function shareCard() {
   x.font = serif(132); let y = 400;
   for (const [t, col] of lines) { x.fillStyle = col; x.fillText(t, 108, y); y += 142; }
   // nombre y club
-  x.fillStyle = INK; x.font = serif(52, 500); x.fillText(pr.name || "Socio de Baffy", 112, 986);
+  x.fillStyle = INK; x.font = serif(52, 500); x.fillText(fullName(pr) || "Socio de Baffy", 112, 986);
   x.fillStyle = MUT; x.font = sans(28); x.fillText(pr.club || `Con Baffy desde ${mes(p.since)}`, 112, 1036);
   // la bolsa
   const cw = 58, gap = (W - 224 - cw * 14) / 13;
