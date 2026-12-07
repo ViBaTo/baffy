@@ -1,0 +1,23 @@
+/* Barra de pestañas de abajo. Referencia: Blinkist iOS en Mobbin (barra flotante con cuatro pestañas, la elegida en una píldora). */
+:root{--tabs-h:60px;--tabs-gap:max(env(safe-area-inset-bottom),10px)}
+.tabs{position:fixed;left:12px;right:12px;bottom:var(--tabs-gap);z-index:8;display:none;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;height:var(--tabs-h);
+  background:rgba(255,253,248,.94);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);
+  border:1px solid var(--line);border-radius:30px;box-shadow:0 6px 24px rgba(28,31,26,.10)}
+body.tabs-on .tabs{display:grid}
+.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:26px;background:none;color:var(--mut);
+  font-size:11px;font-weight:500;letter-spacing:.01em;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .18s,color .18s}
+.tabs svg{width:22px;height:22px}
+.tabs svg .fill{fill:none;transition:fill .18s}
+.tabs button[aria-current="page"]{background:#E4EAE2;color:var(--gr);font-weight:600}
+.tabs button[aria-current="page"] svg .fill{fill:currentColor}
+.tabs button:active{background:#EDEAE1}
+/* las pantallas dejan sitio a la barra */
+body.tabs-on .screen.active{padding-bottom:calc(var(--tabs-gap) + var(--tabs-h) + 16px)}
+body.tabs-on #s-intro.active{padding-bottom:0}
+body.tabs-on #s-intro .intro-body{padding-bottom:calc(var(--tabs-gap) + var(--tabs-h) + 24px)}
+body.tabs-on #s-ask.active{padding-bottom:0}
+body.tabs-on #s-ask .ask-bar{padding-bottom:calc(var(--tabs-gap) + var(--tabs-h) + 10px)}
+/* el perfil ya está en la barra: fuera el enlace duplicado de la portada */
+body.tabs-on #b-profile{display:none}
+/* con el menú o una hoja del plan abiertos, la barra se aparta */
+body.tabs-on.tabs-cover .tabs{display:none}
