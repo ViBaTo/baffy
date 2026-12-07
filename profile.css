@@ -115,3 +115,17 @@
 .join .legal{margin:auto 0 0;padding-top:24px;font-size:12px;line-height:1.45;color:var(--mut);text-align:center}
 .pf-sep{margin:10px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:13px;line-height:1.4;color:var(--mut)}
 .link-btn.inline{display:inline;min-height:0;padding:0;font-size:inherit;color:var(--gr);text-decoration:underline;text-underline-offset:3px;opacity:1}
+
+/* hándicap: búsqueda en la federación */
+.hcp .field.code input{height:56px;font-size:17px;letter-spacing:0;text-align:left;padding-left:18px;padding-right:100px;font-family:inherit}
+.hcp .field.code button{top:8px}
+.hc-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.hc-item{display:flex;align-items:center;gap:12px;text-align:left;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;cursor:pointer;flex-wrap:wrap}
+.hc-item>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.hc-item b{font-family:var(--serif);font-weight:500;font-size:18px;line-height:1.2}
+.hc-item span span{font-size:13px;color:var(--mut);line-height:1.35}
+.hc-item>i{font-style:normal;font-family:var(--serif);font-size:34px;line-height:1;letter-spacing:-.02em}
+.hc-item>em{flex-basis:100%;font-style:normal;font-size:14px;font-weight:600;color:var(--gr);border-top:1px solid var(--line);padding-top:10px;margin-top:2px}
+.hc-foot{display:flex;justify-content:space-between;gap:12px;margin-top:22px}
+.hc-foot .link-btn{text-decoration:underline;text-underline-offset:3px}
+.join .help a{color:inherit}

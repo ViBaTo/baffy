@@ -3,7 +3,8 @@
 // invitaciones y búsqueda en la federación llegarán cuando lo haya.
 //
 // Claves:
-//   baffy.profile  { name, surname, email, phone, club, hcp, coachHcp, classDay, since }  (al entrar solo se piden los cuatro primeros)
+//   baffy.profile  { name, surname, email, phone, club, hcp, coachHcp, classDay, since, licence, hcpDate, hcpChecked }  (al entrar solo se piden los cuatro primeros;
+//                  licence, hcpDate y hcpChecked salen de la consulta de la federación y no salen del móvil)
 //   baffy.log      [{ id, date, n, counts:{fallo:n}, tempo:bool, front, side, ball }]  una entrada por sesión
 //   baffy.progress resumen calculado (puntos, palos, hándicap de swing, estado de cada problema, hitos)
 //   baffy.clubs    cuántos palos se han celebrado ya
@@ -273,12 +274,22 @@ document.body.insertAdjacentHTML("beforeend", `
     <label>Teléfono<input id="pf-phone" type="tel" inputmode="tel" autocomplete="tel"></label>
     <p class="pf-sep">Tu golf. Todo esto es opcional y puedes rellenarlo cuando quieras.</p>
     <label>Tu club<input id="pf-club"></label>
-    <label>Hándicap de tu licencia<input id="pf-hcp" inputmode="decimal" placeholder="Por ejemplo, 36"><small>Si no lo sabes, <a href="https://rfegolf.es/consulta-handicap" target="_blank" rel="noopener">míralo en la federación</a> con tu nombre.</small></label>
+    <label>Hándicap de tu licencia<input id="pf-hcp" inputmode="decimal" placeholder="Por ejemplo, 36"><small>Si no lo sabes, <button type="button" class="link-btn inline" id="pf-findhcp">te busco en la federación</button> con tu nombre.</small></label>
     <label>Si tienes profesor, ¿qué hándicap dice que juegas?<input id="pf-coach" inputmode="decimal" placeholder="Por ejemplo, 28"></label>
     <label>Día de clase<select id="pf-day"><option value="">No tengo clase fija</option><option value="1">Lunes</option><option value="2">Martes</option><option value="3">Miércoles</option><option value="4">Jueves</option><option value="5">Viernes</option><option value="6">Sábado</option><option value="0">Domingo</option></select></label>
     <p class="note" id="pf-msg"></p>
   </div>
   <div class="btn-row sticky"><button class="btn" id="pf-save">Guardar</button><button class="btn ghost" id="pf-cancel">Ahora no</button></div>
+</section>
+<section id="s-hcp" class="screen join hcp">
+  <button class="back" id="hc-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <p class="wordmark">Baffy</p>
+  <h1>Tu hándicap</h1>
+  <p class="sub">Te busco en la federación por tu nombre. Tú solo me dices quién eres.</p>
+  <form class="field code" id="hc-form"><input id="hc-q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Nombre y apellidos"><button id="hc-go">Buscar</button></form>
+  <p class="help" id="hc-help"></p>
+  <div class="hc-list" id="hc-list"></div>
+  <div class="hc-foot"><button class="link-btn" id="hc-manual">Prefiero escribirlo yo</button><button class="link-btn" id="hc-skip">Ahora no</button></div>
 </section>
 <div id="pf-ceremony" class="ceremony" hidden></div>`);
 
@@ -356,7 +367,7 @@ function welcome(c) {
   const el = $("pf-ceremony");
   el.innerHTML = `<div class="cer-in"><p class="over">Bienvenido a Baffy</p><h1>${socio(c)}</h1><p class="lead">Ese número ya es tuyo y no cambia. Tienes diez invitaciones para repartir: están en tu perfil.</p><button class="btn" id="cer-ok">Empezar</button></div>`;
   el.hidden = false; el.querySelectorAll(".cer-in > *").forEach((n, i) => (n.style.animationDelay = `${0.1 + i * 0.5}s`));
-  $("cer-ok").onclick = () => { el.hidden = true; el.innerHTML = ""; };
+  $("cer-ok").onclick = () => { el.hidden = true; el.innerHTML = ""; findHcp("s-intro", true); };
 }
 const fullName = (pr) => [pr && pr.name, pr && pr.surname].filter(Boolean).join(" ");
 
@@ -423,7 +434,8 @@ export function open(from) {
   ${p.hitos.length ? `<div class="pf-list">${p.hitos.map((h) => `<div class="pf-row hito"><span><b>${esc(h.text)}</b><span>${fecha(h.date)}</span></span></div>`).join("")}</div>` : `<p class="sum-note pad">Aquí se quedan, con su fecha, los días que recordarás.</p>`}
   `;
   $("pf-edit").onclick = () => edit("s-profile");
-  if ($("pf-addhcp")) $("pf-addhcp").onclick = () => { edit("s-profile"); $("pf-hcp").scrollIntoView({ block: "center" }); $("pf-hcp").focus(); };
+  if ($("pf-addhcp")) $("pf-addhcp").onclick = () => findHcp("s-profile");
+  refreshHcp();
   document.querySelectorAll("#pf-body .inv:not(.used)").forEach((b) => (b.onclick = () => invite(b.dataset.inv, mb)));
   // Trae del servidor qué invitaciones se han usado ya; si cambia algo, se vuelve a pintar.
   if (mb && !open.fresh) sync("me").then((n) => { if (n && JSON.stringify(n.invitations) !== JSON.stringify(mb.invitations) && $("s-profile").classList.contains("active")) { open.fresh = true; open(); open.fresh = false; } });
@@ -431,12 +443,77 @@ export function open(from) {
   document.querySelectorAll("#pf-body .bag-slot.got").forEach((b) => (b.onclick = () => ceremony(CLUBS[+b.dataset.club], +b.dataset.club + 1, true)));
   show("s-profile");
 }
+// ---------- hándicap de la licencia (consulta pública de la federación) ----------
+// El móvil del jugador pregunta a la misma consulta pública que usa la página de la federación
+// (rfegolf.es/consulta-handicap), con su nombre. No pasa por el servidor de Baffy y solo se guarda lo del propio jugador.
+// SIN PROBAR contra la federación de verdad: si no deja (red, permisos), se escribe a mano.
+const RFEG = "https://rfegolf.es/wp-json/handicap-search/v1/search";
+const RFEG_PAGE = "https://rfegolf.es/consulta-handicap";
+const LEVEL = { P: "Profesional", S: "Sénior", M: "Mayor", J: "Júnior", C: "Cadete", I: "Infantil", A: "Alevín", B: "Benjamín" };
+const hcpOf = (d) => { const v = parseFloat(d.handicap); return Number.isFinite(v) && v <= 54 ? v : null; };
+async function rfeg(q, size = 10) {
+  const r = await fetch(`${RFEG}?q=${encodeURIComponent(q)}&size=${size}`, { headers: { Accept: "application/json" } });
+  if (r.status === 429) throw new Error("BUSY");
+  if (!r.ok) throw new Error("RFEG");
+  const j = await r.json(), hits = Array.isArray(j?.data?.hits) ? j.data.hits : [];
+  return { found: Number(j?.data?.found) || hits.length, list: hits.map((h) => h.document || h).filter((d) => d.full_name && d.guid_licence) };
+}
+function takeHcp(d) {
+  const pr = read("baffy.profile", {}), h = hcpOf(d);
+  write("baffy.profile", { ...pr, licence: String(d.guid_licence), hcp: h ?? pr.hcp ?? null, club: d.club_title || pr.club || "", hcpDate: d.date_hdc_updated_at || null, hcpChecked: Date.now(), since: pr.since || Date.now() });
+  sync();
+}
+function findHcp(from, auto) {
+  const pr = read("baffy.profile", {}), q = $("hc-q"), help = $("hc-help"), list = $("hc-list");
+  const leave = () => (from === "s-profile" ? open() : show(from));
+  q.value = fullName(pr); help.textContent = ""; help.className = "help"; list.innerHTML = "";
+  $("hc-back").onclick = leave; $("hc-skip").onclick = leave;
+  $("hc-manual").onclick = () => { edit(from); $("pf-hcp").scrollIntoView({ block: "center" }); $("pf-hcp").focus(); };
+  let turn = 0;
+  const run = async () => {
+    const term = q.value.trim().replace(/\s+/g, " "), mine = ++turn;
+    list.innerHTML = "";
+    if (term.length < 5) { help.textContent = "Escribe tu nombre y tus apellidos."; return; }
+    help.className = "help"; help.textContent = "Buscando en la federación…";
+    try {
+      const { found, list: docs } = await rfeg(term);
+      if (mine !== turn) return;
+      if (!docs.length) { help.textContent = "No te encuentro con ese nombre. Prueba con tus dos apellidos, o como aparece en tu licencia."; return; }
+      help.textContent = docs.length === 1 ? "¿Eres tú?" : found > docs.length ? `Hay ${found} personas con ese nombre. Añade tu segundo apellido para afinar, o tócate si ya te ves.` : "¿Cuál eres tú?";
+      list.innerHTML = docs.map((d, i) => { const h = hcpOf(d); return `<button class="hc-item" data-i="${i}"><span><b>${esc(d.full_name)}</b><span>${esc(d.guid_licence)}${d.federation_title ? " · " + esc(d.federation_title) : ""}</span>${d.club_title ? `<span>${esc(d.club_title)}</span>` : ""}<span>${[LEVEL[d.level_code], d.date_hdc_updated_at && !isNaN(new Date(d.date_hdc_updated_at)) ? "al día el " + new Date(d.date_hdc_updated_at).toLocaleDateString("es-ES") : ""].filter(Boolean).join(" · ")}</span></span><i>${h !== null ? fmtH(h) : "—"}</i><em>Soy yo</em></button>`; }).join("");
+      list.querySelectorAll(".hc-item").forEach((b) => (b.onclick = () => { takeHcp(docs[+b.dataset.i]); open(from === "s-profile" ? undefined : from); }));
+    } catch (e) {
+      if (mine !== turn) return;
+      help.className = "help err";
+      help.innerHTML = e.message === "BUSY" ? "La federación pide un respiro. Espera unos segundos y vuelve a buscar." : `Ahora no llego a la federación. Puedes <a href="${RFEG_PAGE}" target="_blank" rel="noopener">mirarlo en su página</a> y escribirlo tú.`;
+    }
+  };
+  $("hc-form").onsubmit = (e) => { e.preventDefault(); q.blur(); run(); };
+  show("s-hcp");
+  if (auto && q.value.trim().length >= 5) run();
+}
+// Una vez a la semana, al abrir el perfil, se vuelve a mirar el hándicap de la licencia guardada. Si ha cambiado, se actualiza.
+async function refreshHcp() {
+  const pr = read("baffy.profile", {});
+  if (!pr.licence || refreshHcp.busy || Date.now() - (pr.hcpChecked || 0) < 7 * 864e5) return;
+  refreshHcp.busy = true;
+  try {
+    const d = (await rfeg(pr.licence, 5)).list.find((x) => String(x.guid_licence) === String(pr.licence));
+    const now = read("baffy.profile", {});
+    if (d) { const h = hcpOf(d), changed = h !== null && h !== num(now.hcp);
+      write("baffy.profile", { ...now, hcp: h ?? now.hcp, hcpDate: d.date_hdc_updated_at || now.hcpDate || null, hcpChecked: Date.now() });
+      if (changed) { sync(); if ($("s-profile").classList.contains("active")) open(); } }
+    else write("baffy.profile", { ...now, hcpChecked: Date.now() });
+  } catch {}
+  refreshHcp.busy = false;
+}
 const fmtH = (h) => (Number.isInteger(h) ? String(h) : h.toFixed(1).replace(".", ","));
 
 function edit(from) {
   const pr = read("baffy.profile", {});
   for (const [id, k] of [["pf-name", "name"], ["pf-surname", "surname"], ["pf-email", "email"], ["pf-phone", "phone"], ["pf-club", "club"], ["pf-hcp", "hcp"], ["pf-coach", "coachHcp"], ["pf-day", "classDay"]]) $(id).value = pr[k] ?? "";
   $("pf-msg").textContent = "";
+  $("pf-findhcp").onclick = () => findHcp(from === "s-profile" ? "s-profile" : from);
   $("pf-cancel").onclick = () => (from === "s-profile" ? open() : show(from));
   $("pf-save").onclick = () => {
     const h = num($("pf-hcp").value), c = num($("pf-coach").value), v = (id) => $(id).value.trim();
