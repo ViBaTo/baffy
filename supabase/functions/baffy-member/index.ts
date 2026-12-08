@@ -1,6 +1,7 @@
 // Baffy · socios e invitaciones.
 // El móvil guarda un secreto (token) que hace de llave de su ficha. Aquí solo se guarda su huella (sha-256).
-// Acciones: check (¿vale esta invitación?), join (alta con invitación), me (mi ficha y mis invitaciones), sync (guardar perfil y progreso).
+// Acciones: check (¿vale esta invitación?), join (alta con invitación), me (mi ficha y mis invitaciones), sync (guardar perfil, progreso y sesiones),
+// link (código de 10 minutos para entrar en otro dispositivo) y login (entrar con ese código: el dispositivo nuevo recibe su propia llave).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -18,11 +19,19 @@ const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 const hcp = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === "" || !Number.isFinite(n) ? null : Math.min(54, Math.max(-5, n)); };
 const day = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === "" || !Number.isInteger(n) || n < 0 || n > 6 ? null : n; };
 
+const FIELDS = "id, number, name, surname, email, phone, club, hcp, coach_hcp, class_day, created_at";
 async function member(token: unknown) {
   if (typeof token !== "string" || token.length < 32) return null;
-  const { data } = await db.from("members").select("id, number, name, club, hcp, coach_hcp, class_day, created_at").eq("token_hash", await sha(token)).maybeSingle();
-  return data;
+  const h = await sha(token);
+  const { data } = await db.from("members").select(FIELDS).eq("token_hash", h).maybeSingle();
+  if (data) return data;
+  // Llaves de otros dispositivos del mismo socio.
+  const { data: t } = await db.from("member_tokens").select("member_id").eq("token_hash", h).maybeSingle();
+  if (!t) return null;
+  return (await db.from("members").select(FIELDS).eq("id", t.member_id).maybeSingle()).data;
 }
+const ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map((x) => ALPHA[x % ALPHA.length]).join("");
 async function card(m: { id: string; number: number; created_at: string }) {
   const { data: inv } = await db.from("invitations").select("code, used_at").eq("owner", m.id).order("created_at");
   return { number: m.number, founder: m.number <= 1000, since: m.created_at, invitations: (inv ?? []).map((i) => ({ code: i.code, used: !!i.used_at })) };
@@ -57,14 +66,35 @@ Deno.serve(async (req: Request) => {
     return json({ token, ...(await card({ id: row.member_id, number: row.member_number, created_at: new Date().toISOString() })) });
   }
 
+  if (b.action === "login") {
+    // Entrar en otro dispositivo con el código que enseña uno donde ya eres socio. Vale una vez y diez minutos.
+    const code = text(b.code, 12).toUpperCase();
+    const { data: c } = await db.from("login_codes").update({ used_at: new Date().toISOString() }).eq("code", code).is("used_at", null).gt("expires_at", new Date().toISOString()).select("member_id").maybeSingle();
+    if (!c) return json({ error: "CODE_BAD" }, 400);
+    const { data: m } = await db.from("members").select(FIELDS + ", log").eq("id", c.member_id).maybeSingle();
+    if (!m) return json({ error: "CODE_BAD" }, 400);
+    const token = hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+    const { error } = await db.from("member_tokens").insert({ token_hash: await sha(token), member_id: m.id });
+    if (error) return json({ error: "SERVER" }, 500);
+    return json({ token, ...(await card(m)), profile: { name: m.name, surname: m.surname, email: m.email, phone: m.phone, club: m.club, hcp: m.hcp, coachHcp: m.coach_hcp, classDay: m.class_day, since: Date.parse(m.created_at) }, log: Array.isArray(m.log) ? m.log : [] });
+  }
+
   const m = await member(b.token);
   if (!m) return json({ error: "NO_MEMBER" }, 401);
 
   if (b.action === "sync") {
     const progress = b.progress && typeof b.progress === "object" && JSON.stringify(b.progress).length < 20000 ? b.progress : undefined;
-    const { error } = await db.from("members").update({ name: text(p.name, 80), surname: text(p.surname, 80), email: text(p.email, 120).toLowerCase(), phone: text(p.phone, 24), club: text(p.club, 80), hcp: hcp(p.hcp), coach_hcp: hcp(p.coachHcp), class_day: day(p.classDay), ...(progress ? { progress } : {}), updated_at: new Date().toISOString() }).eq("id", m.id);
+    const log = Array.isArray(b.log) && b.log.length && JSON.stringify(b.log).length < 200000 ? b.log : undefined;
+    const { error } = await db.from("members").update({ name: text(p.name, 80), surname: text(p.surname, 80), email: text(p.email, 120).toLowerCase(), phone: text(p.phone, 24), club: text(p.club, 80), hcp: hcp(p.hcp), coach_hcp: hcp(p.coachHcp), class_day: day(p.classDay), ...(progress ? { progress } : {}), ...(log ? { log } : {}), updated_at: new Date().toISOString() }).eq("id", m.id);
     if (error) return json({ error: "SERVER" }, 500);
     return json(await card(m));
+  }
+  if (b.action === "link") {
+    await db.from("login_codes").delete().eq("member_id", m.id);
+    const code = newCode(), expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const { error } = await db.from("login_codes").insert({ code, member_id: m.id, expires_at: expires });
+    if (error) return json({ error: "SERVER" }, 500);
+    return json({ code, expires });
   }
   if (b.action === "me") return json(await card(m));
   return json({ error: "ACTION" }, 400);

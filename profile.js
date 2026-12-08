@@ -35,7 +35,7 @@ let syncing = null;
 // Guarda la ficha y el progreso en el servidor y trae el estado de las invitaciones. Sin red no pasa nada: se queda en el móvil.
 function sync(action = "sync") {
   const m = member(); if (!m) return Promise.resolve(null);
-  return (syncing ||= api({ action, token: m.token, profile: read("baffy.profile", {}), progress: read("baffy.progress", {}) })
+  return (syncing ||= api({ action, token: m.token, profile: read("baffy.profile", {}), progress: read("baffy.progress", {}), log: read("baffy.log", []) })
     .then((c) => { const n = { ...m, ...c }; write("baffy.member", n); return n; }).catch(() => null).finally(() => { syncing = null; }));
 }
 
@@ -307,7 +307,7 @@ function gate() {
   const s = $("s-intro"), body = s && s.querySelector(".intro-body");
   if (!body || member()) return;
   s.classList.add("locked");
-  body.insertAdjacentHTML("beforeend", `<div class="gate"><p class="lead">Se entra por invitación de un socio.</p><button class="btn light" id="gate-open">Tengo una invitación</button><p class="gate-foot">¿No tienes? Pídesela a un socio de Baffy.</p></div>`);
+  body.insertAdjacentHTML("beforeend", `<div class="gate"><p class="lead">Se entra por invitación de un socio.</p><button class="btn light" id="gate-open">Tengo una invitación</button><button class="link-btn gate-in" id="gate-login">Ya soy socio</button><p class="gate-foot">¿No tienes invitación? Pídesela a un socio de Baffy.</p></div>`);
   document.body.insertAdjacentHTML("beforeend", `
 <section id="s-join-code" class="screen join">
   <button class="back" id="jc-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -317,6 +317,15 @@ function gate() {
   <div class="field code"><input id="jc-code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="6" placeholder="Código"><button id="jc-paste">Pegar</button></div>
   <p class="help" id="jc-help"></p>
   <button class="btn" id="jc-go" disabled>Continuar</button>
+</section>
+<section id="s-login" class="screen join">
+  <button class="back" id="lg-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <p class="wordmark">Baffy</p>
+  <h1>Entra en tu ficha</h1>
+  <p class="sub">En el móvil donde ya tienes Baffy, abre Perfil y toca «Entrar en otro dispositivo». Escribe aquí el código que te da.</p>
+  <div class="field code"><input id="lg-code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="6" placeholder="Código"><button id="lg-paste">Pegar</button></div>
+  <p class="help" id="lg-help"></p>
+  <button class="btn" id="lg-go" disabled>Entrar</button>
 </section>
 <section id="s-join-data" class="screen join">
   <button class="back" id="jd-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -338,6 +347,26 @@ function gate() {
   code.value = localStorage.getItem("baffy.inv") || ""; clean(); code.oninput = clean;
   $("gate-open").onclick = () => { show("s-join-code"); if (!code.value) code.focus(); };
   $("jc-back").onclick = () => show("s-intro");
+  // Ya soy socio: entrar con el código que enseña un dispositivo donde ya está tu ficha.
+  const lc = $("lg-code"), lgo = $("lg-go"), lh = $("lg-help");
+  const lclean = () => { lc.value = lc.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6); lgo.disabled = lc.value.length < 6; lh.classList.remove("err"); lh.textContent = ""; };
+  lc.oninput = lclean;
+  $("gate-login").onclick = () => { show("s-login"); lc.focus(); };
+  $("lg-back").onclick = () => show("s-intro");
+  $("lg-paste").onclick = async () => { try { lc.value = await navigator.clipboard.readText(); lclean(); } catch { lc.focus(); } };
+  lgo.onclick = async () => {
+    lgo.disabled = true;
+    try {
+      const { profile, log, ...c } = await api({ action: "login", code: lc.value });
+      write("baffy.profile", { ...read("baffy.profile", {}), ...profile });
+      if (Array.isArray(log) && log.length > read("baffy.log", []).length) write("baffy.log", log);
+      write("baffy.member", c); snapshot(compute());
+      body.querySelector(".gate").remove(); s.classList.remove("locked");
+      window.dispatchEvent(new Event("baffy:member"));
+      open("s-intro");
+    } catch (e) { lh.classList.add("err"); lh.textContent = e.message === "CODE_BAD" ? "Ese código no vale o ha caducado. Pide uno nuevo en tu otro dispositivo." : "No he podido conectar. Comprueba que tienes internet y prueba otra vez."; }
+    lgo.disabled = lc.value.length < 6;
+  };
   $("jd-back").onclick = () => show("s-join-code");
   $("jc-paste").onclick = async () => { try { code.value = await navigator.clipboard.readText(); clean(); } catch { code.focus(); } };
   const fail = (el, e) => { el.classList.add("err"); el.textContent = e.message === "INV_USED" ? "Esa invitación ya la ha usado otra persona. Pide otra a quien te invitó." : e.message === "INV_NOT_FOUND" ? "No encuentro esa invitación. Revisa el código." : "No he podido conectar. Comprueba que tienes internet y prueba otra vez."; };
@@ -439,8 +468,11 @@ export function open(from) {
 
   <div class="pf-head"><span>Tus hitos</span></div>
   ${p.hitos.length ? `<div class="pf-list">${p.hitos.map((h) => `<div class="pf-row hito"><b>${esc(h.text)}</b><span>${fecha(h.date)}</span></div>`).join("")}</div>` : `<p class="pf-note">Aquí se quedan, con su fecha, los días que recordarás.</p>`}
+  ${mb ? `<div class="pf-head"><span>Tu cuenta</span></div>
+  <div class="pf-list"><button class="pf-row nav" id="pf-link"><b>Entrar en otro dispositivo</b><span>›</span></button></div>` : ""}
   `;
   $("pf-share").onclick = share;
+  if ($("pf-link")) $("pf-link").onclick = linkDevice;
   $("pf-edit").onclick = () => edit("s-profile");
   if ($("pf-addhcp")) $("pf-addhcp").onclick = () => findHcp("s-profile");
   document.querySelectorAll("#pf-body .inv:not(.used)").forEach((b) => (b.onclick = () => invite(b.dataset.inv, mb)));
@@ -651,6 +683,19 @@ export async function shareCard(style = "clasica") {
     text(`${p.clubs} DE 14 PALOS EN LA BOLSA`, 112, 1242, sans(26, 600), MUT); text(`${p.points} PUNTOS`, W - 112, 1242, sans(26, 600), MUT, "right");
   }
   return c;
+}
+// Entrar en otro dispositivo: este enseña un código de un solo uso (10 minutos) y el otro lo escribe en "Ya soy socio".
+async function linkDevice() {
+  const el = $("pf-ceremony"), m = member();
+  el.innerHTML = `<div class="cer-in lnk"><p class="over">Entrar en otro dispositivo</p><h1 id="lnk-code">······</h1><p class="lead" id="lnk-msg">Preparando tu código…</p><button class="btn" id="lnk-ok">Hecho</button></div>`;
+  el.hidden = false;
+  $("lnk-ok").onclick = () => { el.hidden = true; el.innerHTML = ""; };
+  try {
+    const c = await api({ action: "link", token: m.token });
+    if (!$("lnk-code")) return;
+    $("lnk-code").textContent = c.code;
+    $("lnk-msg").textContent = "En el otro dispositivo abre Baffy, toca «Ya soy socio» y escribe este código. Vale una vez y caduca en diez minutos.";
+  } catch { if ($("lnk-msg")) $("lnk-msg").textContent = "No he podido conectar. Comprueba que tienes internet y prueba otra vez."; }
 }
 // Visualizador: se pasa de un diseño a otro con el dedo y se comparte el que está delante.
 // Estructura de Mobbin: AllTrails ("Sending to someone?") y Locket ("Share with friends!"): fondo oscuro, tarjetas que asoman, puntos y dos acciones.
