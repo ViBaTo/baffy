@@ -231,3 +231,19 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:26px;line-height:
 .sum-body{padding-top:12px;gap:4px}
 .sum-body .sum-section{margin-top:8px}
 .sum-all-link{min-height:32px}
+
+/* Bloque guiado (8-dic) */
+.cam-drill{margin:0;font-size:13px;font-weight:600;background:rgba(255,255,255,.16);border-radius:999px;padding:6px 12px}
+.cam-drill[hidden]{display:none}
+#s-drill-intro{overflow:hidden}
+.drill-in{display:flex;flex-direction:column;gap:8px;flex:1;padding:16px 8px 0}
+.drill-in .sum-section{margin:14px 0 0;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.drill-image{margin:4px 0 0;font-family:var(--serif);font-size:19px;line-height:1.3}
+.drill-in .btn{margin-top:auto}
+.drill-in .link-btn.quiet{margin:4px auto 0}
+.drill-in .note{color:var(--red);font-weight:600;font-size:13px}
+.dr-dots{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.dr-dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid #B9B19F}
+.dr-dots i.ok{background:var(--gr);border-color:var(--gr)}
+.btn-row.col{flex-direction:column;gap:8px}
+.drilling #mode{display:none}

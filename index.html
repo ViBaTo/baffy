@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
 <link rel="stylesheet" href="profile.css?v=12">
 <link rel="stylesheet" href="baffy.css?v=4">
 <link rel="stylesheet" href="nav.css?v=2">
@@ -61,7 +61,7 @@
 <section id="s-cam" class="screen cam">
   <video id="video" playsinline muted autoplay></video>
   <canvas id="overlay"></canvas>
-  <div class="cam-top"><p class="wordmark">Baffy</p><button class="link-btn" id="b-points" aria-pressed="false">Ver puntos</button></div>
+  <div class="cam-top"><p class="wordmark">Baffy</p><p class="cam-drill" id="cam-drill" hidden></p><button class="link-btn" id="b-points" aria-pressed="false">Ver puntos</button></div>
   <p class="cam-info" id="cam-info"></p>
   <div class="cam-center">
     <div id="cam-icon" class="cam-icon" aria-hidden="true"></div>
@@ -142,6 +142,37 @@
   <button class="btn ghost sum-ask" data-ask>Pregúntale a Baffy</button>
 </section>
 
+<!-- 5c. Bloque guiado: entrada y resultado -->
+<section id="s-drill-intro" class="screen">
+  <div class="drill-in">
+    <p class="over" id="di-over"></p>
+    <h1 id="di-title"></h1>
+    <p class="drill-image" id="di-image"></p>
+    <p class="sum-section">El ejercicio</p>
+    <p class="text" id="di-drill"></p>
+    <p class="sum-section">Cómo va</p>
+    <p class="text" id="di-how"></p>
+    <p class="note" id="di-view"></p>
+    <button class="btn" id="b-drill-go">Empezar</button>
+    <button class="link-btn quiet" id="b-drill-skip">Ahora no</button>
+  </div>
+</section>
+<section id="s-drill-result" class="screen sumv">
+  <div class="replay sum-hero" id="dr-hero">
+    <img class="replay-bg" alt="" aria-hidden="true">
+    <canvas id="dr-canvas" aria-label="Tu mejor swing del bloque"></canvas>
+    <p class="replay-cap" id="dr-cap" aria-live="polite"></p>
+    <button class="replay-again" id="b-dr-replay" hidden>Ver otra vez</button>
+  </div>
+  <div class="sum-body">
+    <p class="over" id="dr-over"></p>
+    <h1 id="dr-title"></h1>
+    <p class="lead" id="dr-lead"></p>
+    <div class="dr-dots" id="dr-dots" aria-hidden="true"></div>
+    <div class="btn-row sticky col" id="dr-btns"></div>
+  </div>
+</section>
+
 <!-- 6. Pregunta de la bola -->
 <section id="s-ball" class="screen">
   <div class="sum-head">
@@ -208,7 +239,7 @@
 </section>
 
 <script type="module" src="profile.js?v=12"></script>
-<script type="module" src="app.js?v=20"></script>
+<script type="module" src="app.js?v=21"></script>
 <script type="module" src="baffy.js?v=4"></script>
 <script type="module" src="nav.js?v=2"></script>
 </body>

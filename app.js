@@ -18,6 +18,7 @@ const ICONS = {
   person: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v7M8 22l4-7 4 7M7 11h10"/></svg>',
   arms: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="2.5"/><path d="M12 12v5M9 22l3-5 3 5M7 3l3 6M17 3l-3 6"/></svg>',
   sun: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
   wait: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
 };
@@ -216,10 +217,10 @@ function setHand(h) {
 setHand(hand);
 
 $("b-stop").onclick = stopAll;
-$("b-results").onclick = () => { if (swings.length) openSummary(); };
+$("b-results").onclick = () => { if (drill) return endBlock(); if (swings.length) openSummary(); };
 $("b-end").onclick = openSummary;
 $("b-again").onclick = resume;
-$("b-more").onclick = () => { window.BaffyProfile?.flushCeremony?.(); resume(); };
+$("b-more").onclick = () => { window.BaffyProfile?.flushCeremony?.(); const ks = practiceList(); ks.length ? startDrill(ks) : resume(); };
 $("b-exit").onclick = () => { stopAll(); window.BaffyProfile?.flushCeremony?.(); };
 $("b-detail").onclick = () => { show("s-detail"); $("s-detail").scrollTop = 0; };
 $("b-detail-back").onclick = () => show("s-summary");
@@ -237,6 +238,7 @@ function setMode(m) {
   document.querySelectorAll("#mode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
 }
 function updateCount() {
+  if (drill) { $("b-results").textContent = `Terminar bloque · ${drill.done} de ${drill.target}`; $("b-results").disabled = false; return; }
   const n = swings.length;
   $("b-results").textContent = n ? `Ver resultados · ${n} ${n === 1 ? "swing" : "swings"}` : "Aún no hay swings";
   $("b-results").disabled = !n;
@@ -250,7 +252,7 @@ $("b-points").onclick = () => {
 };
 
 function stopAll() {
-  running = false;
+  running = false; drill = null; drillHead();
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   show("s-intro");
@@ -265,7 +267,7 @@ let swings = [], mode = "uno", fpsAvg = 0, lastFrameTs = 0, sessionId = 0;
 function resetSession() {
   phase = "checks"; clubOkAt = 0; lastLightAt = 0; lightOk = true; okSince = 0;
   ["body", "light", "club"].forEach((k) => setPill(k, false));
-  swings = []; swingCount = 0; sessionId = Date.now(); ballAnswer = null; ballAskedAt = 0; chosen = null; ballLog = []; updateCount(); setMode(mode);
+  swings = []; swingCount = 0; sessionId = Date.now(); ballAnswer = null; ballAskedAt = 0; chosen = null; ballLog = []; drillLog = []; drill = null; drillHead(); updateCount(); setMode(mode);
   resetSwing();
 }
 function resetSwing() {
@@ -604,6 +606,7 @@ function saveSwing(topF, impF, apexF) {
   swings.push(sw); updateCount();
   inSwing = false; addr = null; addrBuf = []; frames = []; pre = []; top = null; low = null;
 
+  if (drill) return drillSwing(sw);
   if (mode === "uno") { running = false; tone(784, 160); showDetail(sw); }
   else { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Listo.<br>Haz tu swing", `Swing ${sw.n} guardado`); }
 }
@@ -737,7 +740,11 @@ const BALL_TEXT = { recta: "bola recta", derecha: "bola a la derecha", izquierda
 $("ball-grid").innerHTML = BALLS.map(([k, t, p]) => `<button data-ball="${k}"><svg viewBox="0 0 84 64" fill="none" stroke="#1F4D36" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>${t}</button>`).join("");
 document.querySelectorAll("#ball-grid button").forEach((b) => (b.onclick = () => answerBall(b.dataset.ball)));
 $("b-noball").onclick = () => answerBall(null);
-function answerBall(k) { ballLog.push({ k, from: ballAskedAt, to: swings.length }); ballAnswer = k; ballAskedAt = swings.length; renderSummary(); }
+function answerBall(k) {
+  ballLog.push({ k, from: ballAskedAt, to: swings.length, block: drill ? drill.k : null }); ballAnswer = k; ballAskedAt = swings.length;
+  if (drill && drill.ended) return drillResult();
+  renderSummary();
+}
 
 const median = (a) => { const b = [...a].sort((p, q) => p - q), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : 0; };
 // Ritmo de la sesión: cuánto tardas en subir y en bajar (medianas), la relación entre los dos y cuánto cambia la subida de un swing a otro.
@@ -828,7 +835,7 @@ function renderSummary() {
   const fresh = !$("s-summary").classList.contains("active"); // al abrir el resumen se reproduce el vídeo; al tocar una opción, no
   const all = loadSessions().filter((s) => s.id !== sessionId);
   const prev = all[all.length - 1] || null;
-  if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball, vista: swings.filter((s) => s.faceOn).length > n / 2 ? "de frente" : "desde atrás", seen: st.seen.map((f) => ({ k: f.k, count: f.count })) }].slice(-20)));
+  if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball, vista: swings.filter((s) => s.faceOn).length > n / 2 ? "de frente" : "desde atrás", seen: st.seen.map((f) => ({ k: f.k, count: f.count })), blocks: drillLog }].slice(-20)));
   // El perfil (profile.js) lleva la cuenta de todas las sesiones: puntos, bolsa y estado de cada problema.
   window.BaffyProfile?.record({ id: st.id, n, counts: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, DATA_ONLY.has(k) ? 0 : swings.filter(isFault[k]).length])),
     tempo: st.seen.some((f) => f.k === "tempo"), front: swings.filter((s) => s.faceOn).length, side: swings.filter((s) => !s.faceOn).length, ball: ballAnswer,
@@ -866,6 +873,7 @@ function renderSummary() {
     box.appendChild(b);
   });
   if (showSeen) localStorage.setItem("baffy.focus", JSON.stringify(chosen));
+  $("b-more").textContent = practiceList().length ? "Practicar esto ahora" : "Seguir practicando";
   renderDetail(st, n, prev, showSeen);
 
   const keep = fresh ? 0 : $("s-summary").scrollTop;
@@ -945,6 +953,99 @@ function renderDetail(st, n, prev, showSeen) {
   });
 }
 
+// ---------- bloque guiado ----------
+// Después del resumen: diez bolas pensando en una sola cosa. Baffy mira solo eso, avisa con un sonido en cada swing
+// (dos agudos: bien; uno grave: mal) y al final compara con lo de antes del bloque.
+const DRILL_BALLS = 10;
+const VIEW_NEED = { sway: "front", hang: "front", turn: "front", tempo: "front", close: "side", tall: "side", crouch: "side" };
+const DRILL_OK = { up: "sin levantarte", down: "sin bajar la cabeza", sway: "sin irte atrás", hang: "pasando el peso al pie izquierdo", close: "dejando sitio a las manos", tall: "con buena postura", crouch: "con buena postura", tempo: "subiendo sin prisa" };
+const DRILL_BAD = { up: "Te has levantado", down: "Has bajado", sway: "Te has ido atrás", hang: "Te has quedado atrás", close: "Te has acercado", tall: "Revisa la postura", crouch: "Revisa la postura", tempo: "Con prisa" };
+let drill = null, drillLog = [];
+// Un swing sale bien para el bloque si no tiene ese fallo. El ritmo, si la subida dura al menos el doble que la bajada.
+const drillOk = (k, s) => (k === "tempo" ? s.vals.upMs >= TEMPO_MIN * s.vals.downMs : !s.flags[k]);
+const viewFits = (k, s) => !VIEW_NEED[k] || (VIEW_NEED[k] === "front") === !!s.faceOn;
+
+function practiceList() {
+  if (!swings.length || ballAnswer === "recta") return [];
+  const st = sessionStats();
+  return st.seen.filter((f) => (chosen || []).includes(f.k)).map((f) => f.k);
+}
+function drillHead() {
+  const h = $("cam-drill");
+  h.hidden = !drill;
+  $("s-cam").classList.toggle("drilling", !!drill);
+  if (drill) h.textContent = `${lr(FAULTS[drill.k].title)} · ${drill.done} de ${drill.target}`;
+  updateCount();
+}
+function startDrill(ks, again) {
+  const k = ks[0], before = swings.filter((s) => viewFits(k, s));
+  drill = { ks, k, target: DRILL_BALLS, done: 0, ok: 0, from: swings.length, ended: false,
+            before: { ok: before.filter((s) => drillOk(k, s)).length, n: before.length }, again: !!again };
+  const X = FAULTS[k], left = ks.length;
+  $("di-over").textContent = `Bloque guiado · ${DRILL_BALLS} bolas` + (left > 1 ? ` · quedan ${left}` : "");
+  $("di-title").textContent = lr(X.title) + ".";
+  $("di-image").textContent = lr(X.image);
+  $("di-drill").textContent = lr(X.drill);
+  $("di-how").textContent = `Deja el móvil donde estaba. En cada swing miro solo esto: dos pitidos agudos si sale bien, uno grave si no. Al final te digo cuántos de ${DRILL_BALLS}.`;
+  const need = VIEW_NEED[k], now = swings.length && swings[swings.length - 1].faceOn ? "front" : "side";
+  $("di-view").textContent = need && need !== now ? (need === "front" ? "Para esto, pon el móvil de frente a ti." : "Para esto, pon el móvil detrás de ti, mirando hacia el objetivo.") : "";
+  $("b-drill-go").textContent = `Empezar · ${DRILL_BALLS} bolas`;
+  show("s-drill-intro");
+}
+$("b-drill-go").onclick = () => { setMode("seguida"); drillHead(); resume(); };
+$("b-drill-skip").onclick = () => { drill = null; drillHead(); renderSummary(); };
+
+function drillSwing(sw) {
+  sw.block = drillLog.length + 1;
+  if (!viewFits(drill.k, sw)) {
+    swings.pop(); // no cuenta: desde esta vista no se ve
+    tone(330, 350);
+    return setCam("bad", "x", "No lo veo desde aquí", VIEW_NEED[drill.k] === "front" ? "Pon el móvil de frente a ti" : "Pon el móvil detrás de ti");
+  }
+  const ok = drillOk(drill.k, sw);
+  sw.drillOk = ok;
+  drill.done++; if (ok) drill.ok++;
+  if (ok && (!drill.best || dev(sw) < dev(drill.best))) drill.best = sw;
+  if (!drill.any || dev(sw) < dev(drill.any)) drill.any = sw;
+  if (ok) { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Bien", `${drill.ok} de ${drill.done} ${DRILL_OK[drill.k]}`); }
+  else { tone(330, 350); setCam("bad", "x", DRILL_BAD[drill.k], `${drill.ok} de ${drill.done} ${DRILL_OK[drill.k]}`); }
+  drillHead();
+  if (drill.done >= drill.target) setTimeout(endBlock, 1400);
+}
+function endBlock() {
+  if (!drill) return;
+  running = false; drill.ended = true;
+  if (!drill.done) { drill = null; drillHead(); return renderSummary(); }
+  show("s-ball");
+}
+const drillView = { scr: $("s-drill-result"), canvas: $("dr-canvas"), cap: $("dr-cap"), again: $("b-dr-replay"), reveal: false };
+function drillResult() {
+  const d = drill, X = FAULTS[d.k];
+  drillLog.push({ k: d.k, n: d.done, ok: d.ok, before: d.before, ball: ballAnswer });
+  saveBlocks();
+  $("dr-over").textContent = `Bloque · ${lr(X.title)}` + (ballAnswer ? ` · ${BALL_TEXT[ballAnswer]}` : "");
+  $("dr-title").textContent = `${d.ok} de ${d.done} ${DRILL_OK[d.k]}.`;
+  const was = d.before.n ? d.before.ok / d.before.n : null, now = d.ok / d.done;
+  $("dr-lead").textContent = was === null ? "Es la primera vez que lo mido." :
+    `Antes del bloque, ${d.before.ok} de ${d.before.n}. ` + (now > was + 0.1 ? "Lo estás consiguiendo." : now < was - 0.1 ? "Hoy ha costado más: es normal al pensar en algo nuevo." : "Sigue igual: dale otra tanda.");
+  $("dr-dots").innerHTML = swings.slice(-d.done).map((s) => `<i class="${s.drillOk ? "ok" : ""}"></i>`).join("");
+  const rest = d.ks.slice(1), hero = d.best || d.any;
+  $("dr-btns").innerHTML = (rest.length ? `<button class="btn" id="b-dr-next">Siguiente: ${lr(FAULTS[rest[0]].title).toLowerCase()}</button>` : "") +
+    `<button class="btn ${rest.length ? "ghost" : ""}" id="b-dr-again">Otras ${DRILL_BALLS}</button><button class="btn ghost" id="b-dr-end">Terminar</button>`;
+  if ($("b-dr-next")) $("b-dr-next").onclick = () => startDrill(rest);
+  $("b-dr-again").onclick = () => startDrill(d.ks, true);
+  $("b-dr-end").onclick = () => { drill = null; drillHead(); renderSummary(); };
+  $("dr-hero").hidden = !(hero && hero.clip);
+  if (hero && hero.clip) $("b-dr-replay").onclick = () => playClip(hero, drillView);
+  show("s-drill-result");
+  if (hero && hero.clip) playClip(hero, drillView);
+}
+// Los bloques quedan guardados con la sesión (para la portada y la conversación).
+function saveBlocks() {
+  const all = loadSessions(), i = all.findIndex((s) => s.id === sessionId);
+  if (i >= 0) { all[i].blocks = drillLog; localStorage.setItem("baffy.sessions", JSON.stringify(all)); }
+}
+
 // ---------- hoja para el profesor ----------
 // Una pantalla por sesión para enseñarla en clase: qué vio Baffy, la bola, qué se practicó, cómo va, y lo que diga el profesor.
 function openSheet() {
@@ -961,7 +1062,8 @@ function openSheet() {
     return `<div class="sheet-item">${worst.stills[f.k] ? `<img alt="" src="${worst.stills[f.k]}">` : ""}<div><b>${X.seen}</b><i>${X.tech}</i><span>En ${f.count} de ${n} swings. ${unit[f.k](avg)}.${f.k === "up" && st.both ? " También se acerca a la bola (early extension)." : ""}</span><span>Imagen: swing ${worst.n}.</span></div></div>`;
   }).join("");
   const balls = ballLog.length ? ballLog.map((b, i) => `<li>Bloque ${i + 1} (${b.to - b.from} swings): ${b.k ? BALL_TEXT[b.k] : "sin bola"}.</li>`).join("") : "<li>Sin respuesta.</li>";
-  const drills = st.seen.filter((f) => (chosen || []).includes(f.k)).map((f) => `<li><b>${lr(FAULTS[f.k].title)}.</b> ${lr(FAULTS[f.k].drill)}</li>`).join("");
+  const drills = drillLog.length ? drillLog.map((b) => `<li><b>${lr(FAULTS[b.k].title)}.</b> ${b.n} bolas, ${b.ok} bien (antes del bloque, ${b.before.ok} de ${b.before.n}). ${lr(FAULTS[b.k].drill)}</li>`).join("")
+    : st.seen.filter((f) => (chosen || []).includes(f.k)).map((f) => `<li><b>${lr(FAULTS[f.k].title)}.</b> ${lr(FAULTS[f.k].drill)}</li>`).join("");
   $("sheet-body").innerHTML = `
     <div class="sum-head"><p class="over">Hoja para la clase</p><h1>Sesión del ${date}</h1>
     <p class="lead">${n} ${n === 1 ? "swing" : "swings"} · vista ${front ? "de frente" : "de lado"}</p></div>
