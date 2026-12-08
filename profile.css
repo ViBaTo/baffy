@@ -162,3 +162,11 @@
 .pf-row.nav>span{font-size:18px;color:#A8A294}
 .cer-in.lnk *{opacity:1;animation:none}
 .cer-in.lnk h1{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:38px;letter-spacing:.16em;margin:6px 0}
+
+/* entrar con el correo y casilla de novedades */
+.lg-alt{align-self:center;margin-top:10px;text-decoration:underline;text-underline-offset:3px;font-size:13px}
+#lg-mail,#lg-step{display:flex;flex-direction:column}
+.consent,.pf-form label.consent{display:flex;flex-direction:row;align-items:flex-start;gap:10px;margin-top:14px;font-size:13px;font-weight:400;line-height:1.4;color:var(--ink);cursor:pointer}
+.consent input,.pf-form .consent input,.join .consent input{flex:none;width:20px;height:20px;min-height:0;padding:0;margin:0;border-radius:5px;border:1.5px solid #B9B19F;background:var(--card);-webkit-appearance:none;appearance:none;display:grid;place-items:center}
+.consent input:checked,.join .consent input:checked{background:var(--gr);border-color:var(--gr)}
+.consent input:checked::after{content:"";width:9px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translateY(-1px)}

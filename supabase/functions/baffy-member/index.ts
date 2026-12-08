@@ -1,7 +1,9 @@
 // Baffy · socios e invitaciones.
 // El móvil guarda un secreto (token) que hace de llave de su ficha. Aquí solo se guarda su huella (sha-256).
 // Acciones: check (¿vale esta invitación?), join (alta con invitación), me (mi ficha y mis invitaciones), sync (guardar perfil, progreso y sesiones),
-// link (código de 10 minutos para entrar en otro dispositivo) y login (entrar con ese código: el dispositivo nuevo recibe su propia llave).
+// link (código de 10 minutos para entrar en otro dispositivo) y login (entrar con ese código: el dispositivo nuevo recibe su propia llave),
+// mail_start (manda un código de 6 cifras al correo del socio) y mail_login (entrar con ese código).
+// El correo sale por Resend: hace falta el secreto RESEND_API_KEY y, con dominio propio verificado, MAIL_FROM ("Baffy <hola@dominio>").
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -19,7 +21,7 @@ const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 const hcp = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === "" || !Number.isFinite(n) ? null : Math.min(54, Math.max(-5, n)); };
 const day = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === "" || !Number.isInteger(n) || n < 0 || n > 6 ? null : n; };
 
-const FIELDS = "id, number, name, surname, email, phone, club, hcp, coach_hcp, class_day, created_at";
+const FIELDS = "id, number, name, surname, email, phone, club, hcp, coach_hcp, class_day, marketing_ok, created_at";
 async function member(token: unknown) {
   if (typeof token !== "string" || token.length < 32) return null;
   const h = await sha(token);
@@ -63,20 +65,67 @@ Deno.serve(async (req: Request) => {
       return json({ error: known ?? "SERVER" }, known ? 400 : 500);
     }
     const row = data[0];
+    if (p.marketing === true) await db.from("members").update({ marketing_ok: true, marketing_at: new Date().toISOString() }).eq("id", row.member_id);
     return json({ token, ...(await card({ id: row.member_id, number: row.member_number, created_at: new Date().toISOString() })) });
   }
+
+  // Da a este dispositivo su propia llave y devuelve la ficha completa del socio.
+  const enter = async (id: string) => {
+    const { data: m } = await db.from("members").select(FIELDS + ", log").eq("id", id).maybeSingle();
+    if (!m) return json({ error: "CODE_BAD" }, 400);
+    const token = hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+    const { error } = await db.from("member_tokens").insert({ token_hash: await sha(token), member_id: m.id });
+    if (error) return json({ error: "SERVER" }, 500);
+    return json({ token, ...(await card(m)), profile: { name: m.name, surname: m.surname, email: m.email, phone: m.phone, club: m.club, hcp: m.hcp, coachHcp: m.coach_hcp, classDay: m.class_day, marketing: m.marketing_ok, since: Date.parse(m.created_at) }, log: Array.isArray(m.log) ? m.log : [] });
+  };
 
   if (b.action === "login") {
     // Entrar en otro dispositivo con el código que enseña uno donde ya eres socio. Vale una vez y diez minutos.
     const code = text(b.code, 12).toUpperCase();
     const { data: c } = await db.from("login_codes").update({ used_at: new Date().toISOString() }).eq("code", code).is("used_at", null).gt("expires_at", new Date().toISOString()).select("member_id").maybeSingle();
     if (!c) return json({ error: "CODE_BAD" }, 400);
-    const { data: m } = await db.from("members").select(FIELDS + ", log").eq("id", c.member_id).maybeSingle();
-    if (!m) return json({ error: "CODE_BAD" }, 400);
-    const token = hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
-    const { error } = await db.from("member_tokens").insert({ token_hash: await sha(token), member_id: m.id });
-    if (error) return json({ error: "SERVER" }, 500);
-    return json({ token, ...(await card(m)), profile: { name: m.name, surname: m.surname, email: m.email, phone: m.phone, club: m.club, hcp: m.hcp, coachHcp: m.coach_hcp, classDay: m.class_day, since: Date.parse(m.created_at) }, log: Array.isArray(m.log) ? m.log : [] });
+    return enter(c.member_id);
+  }
+
+  if (b.action === "mail_start" || b.action === "mail_login") {
+    const email = text(b.email, 120).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "MAIL_BAD" }, 400);
+    const { data: who } = await db.from("members").select("id, name").ilike("email", email.replace(/[\\%_]/g, "\\$&")).order("number").limit(1).maybeSingle();
+
+    if (b.action === "mail_start") {
+      const key = Deno.env.get("RESEND_API_KEY");
+      if (!key) return json({ error: "MAIL_OFF" }, 503);
+      // Se responde lo mismo exista o no el socio, para no decir a nadie qué correos son de socios.
+      if (!who) return json({ ok: true });
+      const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const { data: recent } = await db.from("email_codes").select("created_at").eq("member_id", who.id).gt("created_at", since).order("created_at", { ascending: false });
+      if ((recent ?? []).length >= 5 || (recent?.[0] && Date.now() - Date.parse(recent[0].created_at) < 45 * 1000)) return json({ error: "MAIL_WAIT" }, 429);
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+      const { error } = await db.from("email_codes").insert({ member_id: who.id, code_hash: await sha(`${who.id}:${code}`), expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString() });
+      if (error) return json({ error: "SERVER" }, 500);
+      const hi = who.name ? `Hola, ${who.name}:` : "Hola:";
+      const r = await fetch("https://api.resend.com/emails", {
+        method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          from: Deno.env.get("MAIL_FROM") || "Baffy <onboarding@resend.dev>", to: [email], subject: `Tu código de Baffy: ${code}`,
+          text: `${hi}\n\nTu código para entrar en Baffy es ${code}\n\nVale una vez y caduca en diez minutos. Si no lo has pedido tú, no hagas nada.\n\nBaffy`,
+          html: `<div style="font-family:Georgia,serif;color:#1C1F1A;max-width:420px;margin:0 auto;padding:24px"><p style="font-size:20px;margin:0 0 24px">Baffy</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;margin:0 0 8px">${hi.replace(/[<>&]/g, "")}</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;margin:0 0 20px">Tu código para entrar en Baffy es</p><p style="font-family:Menlo,Consolas,monospace;font-size:32px;letter-spacing:6px;margin:0 0 20px">${code}</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:13px;color:#5A5D54;margin:0">Vale una vez y caduca en diez minutos. Si no lo has pedido tú, no hagas nada.</p></div>`,
+        }),
+      });
+      if (!r.ok) { console.error("resend", r.status, await r.text()); return json({ error: "MAIL_FAIL" }, 502); }
+      return json({ ok: true });
+    }
+
+    // mail_login: el último código vivo de ese socio, con cinco intentos como mucho.
+    if (!who) return json({ error: "CODE_BAD" }, 400);
+    const { data: c } = await db.from("email_codes").select("id, code_hash, attempts").eq("member_id", who.id).is("used_at", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!c || c.attempts >= 5) return json({ error: "CODE_BAD" }, 400);
+    if (c.code_hash !== await sha(`${who.id}:${text(b.code, 6)}`)) {
+      await db.from("email_codes").update({ attempts: c.attempts + 1 }).eq("id", c.id);
+      return json({ error: "CODE_BAD" }, 400);
+    }
+    await db.from("email_codes").update({ used_at: new Date().toISOString() }).eq("id", c.id);
+    return enter(who.id);
   }
 
   const m = await member(b.token);
@@ -85,7 +134,7 @@ Deno.serve(async (req: Request) => {
   if (b.action === "sync") {
     const progress = b.progress && typeof b.progress === "object" && JSON.stringify(b.progress).length < 20000 ? b.progress : undefined;
     const log = Array.isArray(b.log) && b.log.length && JSON.stringify(b.log).length < 200000 ? b.log : undefined;
-    const { error } = await db.from("members").update({ name: text(p.name, 80), surname: text(p.surname, 80), email: text(p.email, 120).toLowerCase(), phone: text(p.phone, 24), club: text(p.club, 80), hcp: hcp(p.hcp), coach_hcp: hcp(p.coachHcp), class_day: day(p.classDay), ...(progress ? { progress } : {}), ...(log ? { log } : {}), updated_at: new Date().toISOString() }).eq("id", m.id);
+    const { error } = await db.from("members").update({ name: text(p.name, 80), surname: text(p.surname, 80), email: text(p.email, 120).toLowerCase(), phone: text(p.phone, 24), club: text(p.club, 80), hcp: hcp(p.hcp), coach_hcp: hcp(p.coachHcp), class_day: day(p.classDay), ...(progress ? { progress } : {}), ...(log ? { log } : {}), ...(typeof p.marketing === "boolean" && p.marketing !== m.marketing_ok ? { marketing_ok: p.marketing, marketing_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString() }).eq("id", m.id);
     if (error) return json({ error: "SERVER" }, 500);
     return json(await card(m));
   }

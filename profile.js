@@ -3,7 +3,7 @@
 // invitaciones y búsqueda en la federación llegarán cuando lo haya.
 //
 // Claves:
-//   baffy.profile  { name, surname, email, phone, club, hcp, noHcp, coachHcp, classDay, since }  (al entrar solo se piden los cuatro primeros)
+//   baffy.profile  { name, surname, email, phone, marketing, club, hcp, noHcp, coachHcp, classDay, since }  (al entrar solo se piden los cuatro primeros)
 //   baffy.log      [{ id, date, n, counts:{fallo:n}, tempo:bool, front, side, ball }]  una entrada por sesión
 //   baffy.progress resumen calculado (puntos, palos, hándicap de swing, estado de cada problema, hitos)
 //   baffy.clubs    cuántos palos se han celebrado ya
@@ -272,6 +272,7 @@ document.body.insertAdjacentHTML("beforeend", `
     <label>Apellidos<input id="pf-surname" autocomplete="family-name"></label>
     <label>Correo<input id="pf-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none"></label>
     <label>Teléfono<input id="pf-phone" type="tel" inputmode="tel" autocomplete="tel"></label>
+    <label class="consent"><input type="checkbox" id="pf-news"><span>Quiero recibir por correo novedades y consejos de Baffy.</span></label>
     <p class="pf-sep">Tu golf. Todo esto es opcional y puedes rellenarlo cuando quieras.</p>
     <label>Tu club<input id="pf-club"></label>
     <label>Hándicap de tu licencia<input id="pf-hcp" inputmode="decimal" placeholder="Por ejemplo, 36"><small>Si no lo sabes, <a href="https://rfegolf.es/consulta-handicap" target="_blank" rel="noopener">míralo en la federación</a> con tu nombre.</small></label>
@@ -321,11 +322,22 @@ function gate() {
 <section id="s-login" class="screen join">
   <button class="back" id="lg-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
   <p class="wordmark">Baffy</p>
-  <h1>Entra en tu ficha</h1>
-  <p class="sub">En el móvil donde ya tienes Baffy, abre Perfil y toca «Entrar en otro dispositivo». Escribe aquí el código que te da.</p>
-  <div class="field code"><input id="lg-code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="6" placeholder="Código"><button id="lg-paste">Pegar</button></div>
-  <p class="help" id="lg-help"></p>
-  <button class="btn" id="lg-go" disabled>Entrar</button>
+  <div id="lg-mail">
+    <h1>Entra en tu ficha</h1>
+    <p class="sub">Escribe el correo con el que te hiciste socio y te mando un código.</p>
+    <div class="fields"><input id="lg-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" placeholder="Correo"></div>
+    <p class="help" id="lg-mhelp"></p>
+    <button class="btn" id="lg-send">Enviarme el código</button>
+    <button class="link-btn lg-alt" id="lg-device">Tengo un código de otro dispositivo</button>
+  </div>
+  <div id="lg-step" hidden>
+    <h1 id="lg-title">Mira tu correo</h1>
+    <p class="sub" id="lg-sub"></p>
+    <div class="field code"><input id="lg-code" autocapitalize="characters" autocomplete="one-time-code" autocorrect="off" spellcheck="false" maxlength="6" placeholder="Código"><button id="lg-paste">Pegar</button></div>
+    <p class="help" id="lg-help"></p>
+    <button class="btn" id="lg-go" disabled>Entrar</button>
+    <button class="link-btn lg-alt" id="lg-again">Enviar otro código</button>
+  </div>
 </section>
 <section id="s-join-data" class="screen join">
   <button class="back" id="jd-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -338,33 +350,59 @@ function gate() {
     <input id="jd-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" placeholder="Correo">
     <div class="tel"><span>+34</span><input id="jd-phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="Teléfono"></div>
   </div>
+  <label class="consent"><input type="checkbox" id="jd-news"><span>Quiero recibir por correo novedades y consejos de Baffy.</span></label>
   <p class="help err" id="jd-msg"></p>
   <button class="btn" id="jd-go">Continuar</button>
-  <p class="legal">Baffy guarda estos datos solo para tu ficha de socio y para avisarte de lo tuyo. Puedes pedir que se borren cuando quieras.</p>
+  <p class="legal">Baffy guarda estos datos para tu ficha de socio y para que puedas entrar con tu correo. Puedes pedir que se borren cuando quieras.</p>
 </section>`);
   const code = $("jc-code"), go = $("jc-go");
   const clean = () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6); go.disabled = code.value.length < 6; $("jc-help").classList.remove("err"); $("jc-help").textContent = ""; };
   code.value = localStorage.getItem("baffy.inv") || ""; clean(); code.oninput = clean;
   $("gate-open").onclick = () => { show("s-join-code"); if (!code.value) code.focus(); };
   $("jc-back").onclick = () => show("s-intro");
-  // Ya soy socio: entrar con el código que enseña un dispositivo donde ya está tu ficha.
-  const lc = $("lg-code"), lgo = $("lg-go"), lh = $("lg-help");
-  const lclean = () => { lc.value = lc.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6); lgo.disabled = lc.value.length < 6; lh.classList.remove("err"); lh.textContent = ""; };
-  lc.oninput = lclean;
-  $("gate-login").onclick = () => { show("s-login"); lc.focus(); };
-  $("lg-back").onclick = () => show("s-intro");
+  // Ya soy socio: entrar con un código enviado al correo, o con el que enseña otro dispositivo donde ya está tu ficha.
+  const lc = $("lg-code"), lgo = $("lg-go"), lh = $("lg-help"), le = $("lg-email"), lm = $("lg-mhelp");
+  let mode = "mail";
+  const lclean = () => { lc.value = lc.value.toUpperCase().replace(mode === "mail" ? /\D/g : /[^A-Z0-9]/g, "").slice(0, 6); lgo.disabled = lc.value.length < 6; lh.classList.remove("err"); lh.textContent = ""; };
+  const lstep = (m) => {
+    mode = m || mode; $("lg-mail").hidden = !!m; $("lg-step").hidden = !m; lc.value = ""; lclean();
+    if (m === "mail") { $("lg-title").textContent = "Mira tu correo"; $("lg-sub").textContent = `Si ${le.value.trim().toLowerCase()} es el correo de un socio, acabo de enviarle un código de seis cifras. Caduca en diez minutos.`; lc.inputMode = "numeric"; }
+    if (m === "device") { $("lg-title").textContent = "Código de otro dispositivo"; $("lg-sub").textContent = "En el móvil donde ya tienes Baffy, abre Perfil y toca «Entrar en otro dispositivo». Escribe aquí el código que te da."; lc.inputMode = "text"; }
+    $("lg-again").hidden = m !== "mail";
+    if (m) lc.focus();
+  };
+  lc.oninput = lclean; le.oninput = () => { lm.classList.remove("err"); lm.textContent = ""; };
+  $("gate-login").onclick = () => { lstep(null); show("s-login"); le.focus(); };
+  $("lg-back").onclick = () => ($("lg-step").hidden ? show("s-intro") : lstep(null));
+  $("lg-device").onclick = () => lstep("device");
   $("lg-paste").onclick = async () => { try { lc.value = await navigator.clipboard.readText(); lclean(); } catch { lc.focus(); } };
+  const send = async (btn) => {
+    const email = le.value.trim().toLowerCase();
+    lm.classList.add("err");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { lm.textContent = "Revisa el correo."; return; }
+    btn.disabled = true; lm.textContent = "";
+    try { await api({ action: "mail_start", email }); lstep("mail"); }
+    catch (e) {
+      const t = e.message === "MAIL_OFF" ? "La entrada por correo estará lista muy pronto. Mientras, usa un código de otro dispositivo."
+        : e.message === "MAIL_WAIT" ? "Acabo de enviarte uno. Espera un minuto antes de pedir otro."
+        : e.message === "MAIL_FAIL" ? "No he podido enviar el correo. Prueba otra vez en un momento."
+        : "No he podido conectar. Comprueba que tienes internet y prueba otra vez.";
+      if ($("lg-step").hidden) lm.textContent = t; else { lh.classList.add("err"); lh.textContent = t; }
+    }
+    btn.disabled = false;
+  };
+  $("lg-send").onclick = () => send($("lg-send")); $("lg-again").onclick = () => send($("lg-again"));
   lgo.onclick = async () => {
     lgo.disabled = true;
     try {
-      const { profile, log, ...c } = await api({ action: "login", code: lc.value });
+      const { profile, log, ...c } = await api(mode === "mail" ? { action: "mail_login", email: le.value.trim().toLowerCase(), code: lc.value } : { action: "login", code: lc.value });
       write("baffy.profile", { ...read("baffy.profile", {}), ...profile });
       if (Array.isArray(log) && log.length > read("baffy.log", []).length) write("baffy.log", log);
       write("baffy.member", c); snapshot(compute());
       body.querySelector(".gate").remove(); s.classList.remove("locked");
       window.dispatchEvent(new Event("baffy:member"));
       open("s-intro");
-    } catch (e) { lh.classList.add("err"); lh.textContent = e.message === "CODE_BAD" ? "Ese código no vale o ha caducado. Pide uno nuevo en tu otro dispositivo." : "No he podido conectar. Comprueba que tienes internet y prueba otra vez."; }
+    } catch (e) { lh.classList.add("err"); lh.textContent = e.message === "CODE_BAD" ? (mode === "mail" ? "Ese código no vale o ha caducado. Revisa el correo o pide otro." : "Ese código no vale o ha caducado. Pide uno nuevo en tu otro dispositivo.") : "No he podido conectar. Comprueba que tienes internet y prueba otra vez."; }
     lgo.disabled = lc.value.length < 6;
   };
   $("jd-back").onclick = () => show("s-join-code");
@@ -382,7 +420,7 @@ function gate() {
   document.querySelectorAll("#s-join-data input").forEach((i) => i.addEventListener("input", () => ($("jd-msg").textContent = "")));
   $("jd-go").onclick = async () => {
     const v = (id) => $(id).value.trim(), msg = $("jd-msg"), b = $("jd-go");
-    const d = { name: v("jd-name"), surname: v("jd-surname"), email: v("jd-email").toLowerCase(), phone: v("jd-phone").replace(/[^0-9+]/g, "") };
+    const d = { name: v("jd-name"), surname: v("jd-surname"), email: v("jd-email").toLowerCase(), phone: v("jd-phone").replace(/[^0-9+]/g, ""), marketing: $("jd-news").checked };
     msg.classList.add("err");
     if (!d.name || !d.surname) { msg.textContent = "Escribe tu nombre y tus apellidos."; return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { msg.textContent = "Revisa el correo."; return; }
@@ -508,10 +546,11 @@ function edit(from) {
   const pr = read("baffy.profile", {});
   for (const [id, k] of [["pf-name", "name"], ["pf-surname", "surname"], ["pf-email", "email"], ["pf-phone", "phone"], ["pf-club", "club"], ["pf-hcp", "hcp"], ["pf-coach", "coachHcp"], ["pf-day", "classDay"]]) $(id).value = pr[k] ?? "";
   $("pf-msg").textContent = "";
+  $("pf-news").checked = !!pr.marketing;
   $("pf-cancel").onclick = () => (from === "s-profile" ? open() : show(from));
   $("pf-save").onclick = () => {
     const h = num($("pf-hcp").value), c = num($("pf-coach").value), v = (id) => $(id).value.trim();
-    write("baffy.profile", { ...pr, name: v("pf-name"), surname: v("pf-surname"), email: v("pf-email").toLowerCase(), phone: v("pf-phone"), club: v("pf-club"),
+    write("baffy.profile", { ...pr, name: v("pf-name"), surname: v("pf-surname"), email: v("pf-email").toLowerCase(), phone: v("pf-phone"), marketing: $("pf-news").checked, club: v("pf-club"),
       hcp: h === null ? null : Math.min(54, Math.max(-5, h)), coachHcp: c === null ? null : Math.min(54, Math.max(-5, c)),
       classDay: $("pf-day").value === "" ? null : +$("pf-day").value, since: pr.since || (read("baffy.log", [])[0] || {}).date || Date.now() });
     if (from !== "s-profile") backTo = from;
