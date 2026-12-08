@@ -252,7 +252,7 @@ $("b-points").onclick = () => {
 };
 
 function stopAll() {
-  running = false; drill = null; drillHead();
+  running = false; drill = null; drillHead(); renderHome();
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   show("s-intro");
@@ -876,6 +876,9 @@ function renderSummary() {
   $("b-more").textContent = practiceList().length ? "Practicar esto ahora" : "Seguir practicando";
   renderDetail(st, n, prev, showSeen);
 
+  // La imagen clave de la sesión, para la portada.
+  if (fresh && hero) { const src = (top && hero.stills[top.k]) || hero.stills[hero.kind] || hero.imgs[1]; if (src) window.BaffyProfile?.mediaPut?.("last", { src, date: Date.now() }); }
+  renderHome();
   const keep = fresh ? 0 : $("s-summary").scrollTop;
   show("s-summary");
   $("s-summary").scrollTop = keep;
@@ -1046,6 +1049,39 @@ function saveBlocks() {
   if (i >= 0) { all[i].blocks = drillLog; localStorage.setItem("baffy.sessions", JSON.stringify(all)); }
 }
 
+// ---------- portada viva ----------
+// Sin sesiones, la portada de siempre. Con sesiones: tu última imagen, lo que estás trabajando, cómo fue la última vez y tu clase.
+const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+async function renderHome() {
+  const sess = loadSessions(), last = sess[sess.length - 1], s = $("s-intro");
+  const live = !!(last && last.n);
+  s.classList.toggle("live", live); $("home-live").hidden = !live;
+  $("b-start").textContent = live ? "Practicar" : "Analizar mi swing";
+  if (!live) { $("home-img").hidden = true; return; }
+  let focus = []; try { focus = JSON.parse(localStorage.getItem("baffy.focus") || "[]"); } catch {}
+  const k = focus.find((x) => FAULTS[x] && (last.seen || []).some((f) => f.k === x)) || (last.seen && last.seen[0] && last.seen[0].k);
+  const day0 = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const days = Math.round((day0(Date.now()) - day0(last.id)) / 864e5);
+  const when = days <= 0 ? "Hoy" : days === 1 ? "Ayer" : `Hace ${days} días`;
+  const blk = (last.blocks || []).slice(-1)[0];
+  const res = blk ? `${blk.ok} de ${blk.n} ${DRILL_OK[blk.k]} en el bloque`
+    : last.seen && last.seen.length && FAULTS[last.seen[0].k] ? `${FAULTS[last.seen[0].k].seen.toLowerCase()} en ${last.seen[0].count} de ${last.n}`
+    : `${last.n} swings, nada que se repita`;
+  let pr = {}; try { pr = JSON.parse(localStorage.getItem("baffy.profile") || "{}") || {}; } catch {}
+  let cls = "";
+  if (pr.classDay !== null && pr.classDay !== undefined && pr.classDay !== "") {
+    const today = new Date().getDay(), until = (pr.classDay - today + 7) % 7;
+    cls = `<div><span>Tu clase</span><em>${until === 0 ? "Hoy" : until === 1 ? "Mañana" : "El " + DAYS[pr.classDay]}${until <= 2 && localStorage.getItem("baffy.coach") === "si" ? " · llévale la hoja" : ""}</em></div>`;
+  }
+  const other = last.vista === "de frente" ? "Hoy grábate desde atrás y miro tu postura." : "Hoy grábate de frente y miro tu cadera.";
+  $("home-live").innerHTML = (k && FAULTS[k]
+    ? `<p class="over">Estás trabajando</p><p class="home-focus">${lr(FAULTS[k].title)}</p><p class="home-image">${lr(FAULTS[k].image)}</p>`
+    : `<p class="over">Tu swing</p><p class="home-focus">La última vez no vi nada que se repitiera</p><p class="home-image">${other}</p>`) +
+    `<div class="home-rows"><div><span>Tu última sesión</span><em>${when} · ${res}</em></div>${cls}</div>`;
+  const img = await window.BaffyProfile?.mediaGet?.("last");
+  $("home-img").hidden = !(img && img.src); if (img && img.src) $("home-img").src = img.src;
+}
+
 // ---------- hoja para el profesor ----------
 // Una pantalla por sesión para enseñarla en clase: qué vio Baffy, la bola, qué se practicó, cómo va, y lo que diga el profesor.
 function openSheet() {
@@ -1114,3 +1150,5 @@ window.BAFFY = {
              cabeza_fuera_de_su_altura_cm: st.avg };
   },
 };
+
+renderHome();

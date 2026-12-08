@@ -247,3 +247,18 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:26px;line-height:
 .dr-dots i.ok{background:var(--gr);border-color:var(--gr)}
 .btn-row.col{flex-direction:column;gap:8px}
 .drilling #mode{display:none}
+
+/* Portada viva (8-dic) */
+.intro-photo{position:relative;overflow:hidden}
+.intro-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 30%}
+.intro-photo::after{content:"";position:absolute;left:0;right:0;bottom:0;height:45%;background:linear-gradient(to top,#2C3A30,transparent)}
+#s-intro.live .intro-body>h1,#s-intro.live .intro-body>.lead{display:none}
+.home-live{display:flex;flex-direction:column;gap:4px}
+.home-live[hidden]{display:none}
+.home-live .over{color:rgba(255,255,255,.7)}
+.home-focus{margin:0;font-family:var(--serif);font-size:28px;line-height:1.1;color:#fff}
+.home-image{margin:2px 0 0;font-size:13px;line-height:1.4;color:rgba(255,255,255,.8)}
+.home-rows{margin-top:10px;border-top:1px solid rgba(255,255,255,.18)}
+.home-rows div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.18);font-size:13px}
+.home-rows span{color:rgba(255,255,255,.7)}
+.home-rows em{font-style:normal;text-align:right;color:#fff}

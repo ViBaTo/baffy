@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 <link rel="stylesheet" href="profile.css?v=12">
 <link rel="stylesheet" href="baffy.css?v=4">
 <link rel="stylesheet" href="nav.css?v=2">
@@ -21,11 +21,12 @@
 
 <!-- 1. Bienvenida -->
 <section id="s-intro" class="screen dark active">
-  <div class="intro-photo" aria-hidden="true"></div>
+  <div class="intro-photo" aria-hidden="true"><img class="intro-img" id="home-img" alt="" hidden></div>
   <div class="intro-body">
     <p class="wordmark">Baffy</p>
     <h1>Tu profesor para los días que practicas solo.</h1>
     <p class="lead">Te grabas sin tocar el móvil. Baffy mira tu swing, te enseña qué te frena y qué practicar.</p>
+    <div class="home-live" id="home-live" hidden></div>
     <button class="btn light" id="b-start">Analizar mi swing</button>
     <button class="link-btn ask-link" data-ask>Pregúntale a Baffy</button>
   </div>
@@ -238,8 +239,8 @@
   </div>
 </section>
 
-<script type="module" src="profile.js?v=12"></script>
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="profile.js?v=13"></script>
+<script type="module" src="app.js?v=22"></script>
 <script type="module" src="baffy.js?v=4"></script>
 <script type="module" src="nav.js?v=2"></script>
 </body>

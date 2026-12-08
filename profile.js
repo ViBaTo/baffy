@@ -771,4 +771,4 @@ async function share() {
   };
   $("shr-go").onclick = () => out(false); $("shr-save").onclick = () => out(true);
 }
-window.BaffyProfile = { record, open, compute, ceremony, flushCeremony, shareCard, CARD_STYLES, watching, openBeforeAfter, mediaPut, CLUBS, RULES };
+window.BaffyProfile = { record, open, compute, ceremony, flushCeremony, shareCard, CARD_STYLES, watching, openBeforeAfter, mediaPut, mediaGet, CLUBS, RULES };
