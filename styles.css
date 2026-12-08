@@ -185,3 +185,4 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:26px;line-height:
 .looked em{font-style:normal;font-size:12px;text-align:right;color:var(--mut)}
 .looked li.ok em{color:var(--gr);font-weight:600}
 .looked li.bad em{color:var(--ink);font-weight:600}
+.looked li.info em{color:var(--mut)}

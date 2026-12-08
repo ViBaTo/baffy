@@ -495,6 +495,9 @@ const FAULTS = {
   tempo: { title: "Sube sin prisa", seen: "Subes con prisa", tech: "tempo", image: "Uno, dos, tres... ya. Cuentas tres al subir y «ya» al pegar.",
            ball: "Si cada swing lleva un ritmo distinto, el contacto también cambia: un golpe bueno y otro malo.", drill: "Cinco medios swings contando en voz alta «uno, dos, tres» al subir y «ya» al bajar. Después, cinco enteros con la misma cuenta.", fits: null },
 };
+// El giro de hombros es una estimación: se mide y se enseña, pero no se recomienda como fallo hasta que lo valide un profesor.
+const DATA_ONLY = new Set(["turn"]);
+const REAL = Object.keys(FAULTS).filter((k) => !DATA_ONLY.has(k));
 window.BaffyFaults = FAULTS; // para que el perfil nombre cada problema igual que el resumen
 const fmt = (v) => (v > 0 ? `+${v}` : `${v}`) + " cm";
 
@@ -530,7 +533,7 @@ function saveSwing(topF, impF, apexF) {
   const vals = { tall: lean, crouch: lean, up, down: riseTop, close: closeV, sway: hipCm(-swayV), hang: hipCm(hangV), turn: Math.round(turnV * 100), upMs, downMs };
 
   // Una sola idea por swing: la primera por prioridad.
-  const kind = Object.keys(FAULTS).find((k) => flags[k]) || "ok";
+  const kind = REAL.find((k) => flags[k]) || "ok";
   const F = FAULTS[kind];
   const title = F ? lr(F.title) + "." : "Cabeza quieta.";
   const text = F ? lr(F.image) : "Mantienes la altura mientras subes el palo y no te levantas antes del golpe. Eso es lo que buscamos.";
@@ -540,7 +543,7 @@ function saveSwing(topF, impF, apexF) {
   const fps = Math.round(fpsAvg);
   const hint = (fps && fps < 14
     ? `Tu móvil está analizando unas ${fps} imágenes por segundo, así que la imagen del golpe puede ir un pelín adelantada o atrasada. `
-    : "") + "Prueba técnica: la medida es aproximada. Si el vídeo no se para justo donde dice, dímelo.";
+    : "");
 
   // La línea y la marca de cada cosa: de la cabeza (horizontal) o de la cadera (vertical), arriba o en el golpe.
   const headM = (f, r) => ({ axis: "y", line: addr.head.y, off: 0.09 * addr.bodyH, end: { x: f.head.x, y: f.head.y }, cm: r, frame: f });
@@ -562,7 +565,7 @@ function saveSwing(topF, impF, apexF) {
     const x = c.getContext("2d"); x.drawImage(m.frame.img, 0, 0); paint(x, c.width, c.height, m, 1, true);
     return c.toDataURL("image/jpeg", 0.85);
   };
-  const stills = {}; Object.keys(FAULTS).forEach((k) => { if (flags[k]) stills[k] = still(M[k]); });
+  const stills = {}; REAL.forEach((k) => { if (flags[k]) stills[k] = still(M[k]); });
   // Para el antes y el después del perfil: la misma imagen, con su línea, cuando un problema que se está trabajando sale bien.
   const after = {}; (window.BaffyProfile?.watching?.(faceOn ? "front" : "side") || []).forEach((k) => { if (!flags[k] && M[k] && M[k].frame.img) after[k] = still(M[k]); });
 
@@ -580,7 +583,7 @@ function saveSwing(topF, impF, apexF) {
   // Tu mejor swing: se guarda parado arriba y en el golpe, con cada línea, para ponerlo al lado de los siguientes.
   swingCount++;
   const id = `${sessionId}-${swingCount}`, view = faceOn ? "front" : "side", vsKey = `${m.axis === "turn" ? "y" : m.axis}-${target === topF ? "top" : "imp"}`;
-  const score = dev({ riseTop, riseImp }) + 100 * Object.values(flags).filter(Boolean).length;
+  const score = dev({ riseTop, riseImp }) + 100 * REAL.filter((k) => flags[k]).length;
   const best = loadBest(), old = best[view];
   const vs = old && old.id !== id && old.stills[vsKey] ? { src: old.stills[vsKey], mine: stills[kind] || still(m) } : null;
   let isBest = false;
@@ -657,7 +660,7 @@ function showDetail(sw) {
   $("r-title").textContent = sw.title;
   $("r-text").textContent = sw.text;
   $("r-ball").textContent = sw.ball || "";
-  $("r-hint").textContent = sw.hint;
+  $("r-hint").textContent = sw.hint; $("r-hint").hidden = !sw.hint;
   $("r-vs").innerHTML = sw.vs && sw.vs.mine
     ? `<figure><figcaption>Este swing</figcaption><img alt="" src="${sw.vs.mine}"></figure><figure><figcaption>Tu mejor swing</figcaption><img alt="" src="${sw.vs.src}"></figure>`
     : sw.isBest ? `<p class="vs-best">Este es tu mejor swing hasta ahora. Lo guardo para compararlo con los siguientes.</p>` : "";
@@ -744,7 +747,7 @@ function tempoStats() {
 }
 const secs = (ms) => (ms / 1000).toFixed(1).replace(".", ",");
 function sessionStats() {
-  const n = swings.length, enough = n >= MIN_SWINGS, order = Object.keys(FAULTS), tp = tempoStats();
+  const n = swings.length, enough = n >= MIN_SWINGS, order = REAL, tp = tempoStats();
   const fit = (k) => (FAULTS[k].fits === ballAnswer && ballAnswer ? 1 : 0);
   // Un fallo cuenta solo si aparece en más de la mitad de los swings (y hay al menos cinco).
   let found = order.map((k) => ({ k, count: swings.filter(isFault[k]).length })).filter((f) => enough && f.count > n / 2);
@@ -782,7 +785,7 @@ function renderSummary() {
   const prev = all[all.length - 1] || null;
   if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball, vista: swings.filter((s) => s.faceOn).length > n / 2 ? "de frente" : "desde atrás", seen: st.seen.map((f) => ({ k: f.k, count: f.count })) }].slice(-20)));
   // El perfil (profile.js) lleva la cuenta de todas las sesiones: puntos, bolsa y estado de cada problema.
-  window.BaffyProfile?.record({ id: st.id, n, counts: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, swings.filter(isFault[k]).length])),
+  window.BaffyProfile?.record({ id: st.id, n, counts: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, DATA_ONLY.has(k) ? 0 : swings.filter(isFault[k]).length])),
     tempo: st.seen.some((f) => f.k === "tempo"), front: swings.filter((s) => s.faceOn).length, side: swings.filter((s) => !s.faceOn).length, ball: ballAnswer,
     before: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, swings.find((s) => s.stills[k])?.stills[k]]).filter((e) => e[1])),
     after: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, [...swings].reverse().find((s) => s.after && s.after[k])?.after[k]]).filter((e) => e[1])) });
@@ -842,6 +845,8 @@ function renderSummary() {
   const row = (name, k, view) => (view === "front" && !front) || (view === "side" && !side)
     ? `<li class="na"><span>${name}</span><em>Hace falta grabarte ${view === "front" ? "de frente" : "desde atrás"}</em></li>`
     : cnt(k) ? `<li class="bad"><span>${name}</span><em>${FAULTS[k].seen} en ${cnt(k)} de ${n}</em></li>` : `<li class="ok"><span>${name}</span><em>Bien en los ${n}</em></li>`;
+  const turnRow = () => !front ? row("Giro de hombros", "turn", "front")
+    : `<li class="info"><span>Giro de hombros</span><em>${cnt("turn") ? `Corto en ${cnt("turn")} de ${n}` : `Suficiente en los ${n}`} (estimación)</em></li>`;
   const leans = swings.filter((s) => !s.faceOn).map((s) => s.vals.tall), lean = Math.round(median(leans));
   const posture = !side ? row("Postura al colocarte", "tall", "side")
     : cnt("tall") + cnt("crouch") ? `<li class="bad"><span>Postura al colocarte</span><em>${FAULTS[cnt("tall") >= cnt("crouch") ? "tall" : "crouch"].seen} en ${cnt("tall") + cnt("crouch")} de ${n}</em></li>`
@@ -851,7 +856,7 @@ function renderSummary() {
   $("sum-looked").style.display = n ? "" : "none";
   $("sum-looked").innerHTML = `<p class="sum-drill-title">Lo que he mirado</p><ul class="looked">` + posture +
     row("Cabeza al subir el palo", "down") + row("Cabeza en el golpe", "up") + row("Cadera hacia la bola", "close", "side") +
-    row("Cadera al subir el palo", "sway", "front") + row("Cadera en el golpe", "hang", "front") + row("Giro de hombros (aproximado)", "turn", "front") + tempo +
+    row("Cadera al subir el palo", "sway", "front") + row("Cadera en el golpe", "hang", "front") + turnRow() + tempo +
     `</ul><p class="sum-note">${front ? "Grábate también desde atrás para que mire tu postura y si te acercas a la bola. " : "Grábate también de frente para que mire la cadera a los lados y el giro. "}Todavía no sé mirar cómo coges el palo ni el palo. Es lo siguiente.</p>`;
 
   // Profesor: se pregunta una vez, después del primer análisis. Si tiene, hoja para la clase.
@@ -953,7 +958,7 @@ window.BAFFY = {
     if (!swings.length) return null;
     const st = sessionStats(), t = st.tempo, cnt = (k) => swings.filter(isFault[k]).length;
     return { swings: st.n, suficientes: st.enough, bola: st.ball, vistos: st.seen.map((f) => ({ fallo: FAULTS[f.k].seen, veces: f.count })),
-             veces_por_medida: Object.fromEntries(Object.keys(isFault).map((k) => [FAULTS[k] ? FAULTS[k].seen : k, cnt(k)])),
+             veces_por_medida: Object.fromEntries(Object.keys(isFault).map((k) => [(FAULTS[k] ? FAULTS[k].seen : k) + (DATA_ONLY.has(k) ? " (estimación, no es un fallo confirmado)" : ""), cnt(k)])),
              ritmo: t ? { subida_s: +(t.up / 1000).toFixed(2), bajada_s: +(t.down / 1000).toFixed(2), relacion: +t.ratio.toFixed(1) } : null,
              cabeza_fuera_de_su_altura_cm: st.avg };
   },
