@@ -118,7 +118,7 @@ $("b-start").onclick = () => {
   const saved = localStorage.getItem("baffy.height");
   if (saved) $("i-height").value = saved;
   show("s-setup");
-  showCoachTopic();
+  showCoachTopic(); setupView();
   initModel(); // empieza a descargar el modelo mientras lee
 };
 
@@ -878,6 +878,7 @@ function renderSummary() {
 
   // La imagen clave de la sesión, para la portada.
   if (fresh && hero) { const src = (top && hero.stills[top.k]) || hero.stills[hero.kind] || hero.imgs[1]; if (src) window.BaffyProfile?.mediaPut?.("last", { src, date: Date.now() }); }
+  if (fresh && n) keepSession(hero, title, lead);
   renderHome();
   const keep = fresh ? 0 : $("s-summary").scrollTop;
   show("s-summary");
@@ -1048,6 +1049,45 @@ function saveBlocks() {
   const all = loadSessions(), i = all.findIndex((s) => s.id === sessionId);
   if (i >= 0) { all[i].blocks = drillLog; localStorage.setItem("baffy.sessions", JSON.stringify(all)); }
 }
+
+// ---------- antes de empezar: la vista que falta y lo que ya sé ----------
+function setupView() {
+  const sess = loadSessions().slice(-3), front = sess.some((x) => x.vista === "de frente"), side = sess.some((x) => x.vista === "desde atrás");
+  const want = !sess.length ? "" : !side ? "side" : !front ? "front" : "";
+  $("view-ask").textContent = want === "side" ? "Hoy grábate desde atrás: me falta ver tu postura y si te acercas a la bola." : want === "front" ? "Hoy grábate de frente: me falta ver tu cadera y tu ritmo." : "";
+  $("tip-view").textContent = want === "side" ? "A un par de pasos, detrás de ti, mirando al objetivo" : "A un par de pasos, de frente a ti";
+  const h = localStorage.getItem("baffy.height"), known = !!(h && localStorage.getItem("baffy.hand"));
+  $("row-known").hidden = !known; $("row-hand").hidden = known; $("row-height").hidden = known;
+  if (known) $("known-text").textContent = `${hand === "left" ? "Zurdo" : "Diestro"} · ${h} cm`;
+}
+$("b-known").onclick = () => { $("row-known").hidden = true; $("row-hand").hidden = false; $("row-height").hidden = false; };
+
+// ---------- tus sesiones ----------
+// Al cerrar el resumen se guarda el vídeo clave de la sesión (las diez últimas) para volver a verlo desde el perfil.
+const HIST = 10;
+function keepSession(hero, title, lead) {
+  if (!hero || !hero.clip) return;
+  let h = []; try { h = JSON.parse(localStorage.getItem("baffy.hist") || "[]"); } catch {}
+  h = h.filter((x) => x.id !== sessionId);
+  h.push({ id: sessionId, n: swings.length, title });
+  const drop = h.length > HIST ? h.splice(0, h.length - HIST) : [];
+  localStorage.setItem("baffy.hist", JSON.stringify(h));
+  window.BaffyProfile?.mediaPut?.("session:" + sessionId, { clip: hero.clip, title, lead, over: $("sum-over").textContent });
+  drop.forEach((x) => window.BaffyProfile?.mediaPut?.("session:" + x.id, null));
+}
+const pastView = { scr: $("s-past"), canvas: $("ps-canvas"), cap: $("ps-cap"), again: $("b-ps-replay"), reveal: false };
+let pastBack = "s-profile";
+window.BaffyPast = async (id, back) => {
+  const d = await window.BaffyProfile?.mediaGet?.("session:" + id);
+  if (!d) return;
+  pastBack = back || "s-profile";
+  $("ps-over").textContent = (d.over || "") + " · " + new Date(id).toLocaleDateString("es-ES", { day: "numeric", month: "long" });
+  $("ps-title").textContent = d.title || ""; $("ps-lead").textContent = d.lead || "";
+  const sw = { clip: d.clip };
+  $("b-ps-replay").onclick = () => playClip(sw, pastView);
+  show("s-past"); playClip(sw, pastView);
+};
+$("b-ps-back").onclick = () => { if (pastBack === "s-profile" && window.BaffyProfile) window.BaffyProfile.open(); else show(pastBack); };
 
 // ---------- portada viva ----------
 // Sin sesiones, la portada de siempre. Con sesiones: tu última imagen, lo que estás trabajando, cómo fue la última vez y tu clase.

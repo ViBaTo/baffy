@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=22">
-<link rel="stylesheet" href="profile.css?v=12">
+<link rel="stylesheet" href="styles.css?v=23">
+<link rel="stylesheet" href="profile.css?v=13">
 <link rel="stylesheet" href="baffy.css?v=4">
 <link rel="stylesheet" href="nav.css?v=2">
 </head>
@@ -37,20 +37,22 @@
   <div class="card">
     <p class="over">Antes de empezar</p>
     <h1>Deja el móvil apoyado y aléjate.</h1>
+    <p class="view-ask" id="view-ask"></p>
     <ul class="tips">
       <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg><span>En vertical, apoyado en el cesto o la bolsa</span></li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M12 8v7M9 21l3-6 3 6M8 11h8"/></svg><span>A un par de pasos, de frente a ti</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M12 8v7M9 21l3-6 3 6M8 11h8"/></svg><span id="tip-view">A un par de pasos, de frente a ti</span></li>
       <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l5 4V6L7 10H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/></svg><span>Baffy te avisa en grande y con sonidos</span></li>
     </ul>
     <div class="rows">
-      <div class="row"><span>Juegas</span>
+      <div class="row known" id="row-known" hidden><span id="known-text"></span><button class="link-btn" id="b-known">Cambiar</button></div>
+      <div class="row" id="row-hand"><span>Juegas</span>
         <div class="seg light" id="hand-choice"><button data-hand="right">Diestro</button><button data-hand="left">Zurdo</button></div>
       </div>
       <div class="row"><span>Cámara</span>
         <div class="seg light" id="cam-choice"><button data-cam="front">Delantera</button><button data-cam="rear">Trasera</button></div>
       </div>
       <small id="cam-help"></small>
-      <label class="row" for="i-height"><span>Tu altura</span><span><input id="i-height" type="number" inputmode="numeric" min="120" max="220" value="175"> cm</span></label>
+      <label class="row" id="row-height" for="i-height"><span>Tu altura</span><span><input id="i-height" type="number" inputmode="numeric" min="120" max="220" value="175"> cm</span></label>
     </div>
     <p class="coach-topic" id="coach-topic"></p>
     <p class="note" id="setup-msg"></p>
@@ -174,6 +176,22 @@
   </div>
 </section>
 
+<!-- 5d. Una sesión pasada -->
+<section id="s-past" class="screen sumv">
+  <div class="replay sum-hero" id="ps-hero">
+    <img class="replay-bg" alt="" aria-hidden="true">
+    <canvas id="ps-canvas" aria-label="El swing clave de esa sesión"></canvas>
+    <p class="replay-cap" id="ps-cap" aria-live="polite"></p>
+    <button class="replay-again" id="b-ps-replay" hidden>Ver otra vez</button>
+  </div>
+  <div class="sum-body">
+    <p class="over" id="ps-over"></p>
+    <h1 id="ps-title"></h1>
+    <p class="lead" id="ps-lead"></p>
+    <div class="btn-row sticky"><button class="btn ghost" id="b-ps-back">Volver</button></div>
+  </div>
+</section>
+
 <!-- 6. Pregunta de la bola -->
 <section id="s-ball" class="screen">
   <div class="sum-head">
@@ -239,8 +257,8 @@
   </div>
 </section>
 
-<script type="module" src="profile.js?v=13"></script>
-<script type="module" src="app.js?v=22"></script>
+<script type="module" src="profile.js?v=14"></script>
+<script type="module" src="app.js?v=23"></script>
 <script type="module" src="baffy.js?v=4"></script>
 <script type="module" src="nav.js?v=2"></script>
 </body>

@@ -176,3 +176,15 @@
 .pf-sumline b{color:var(--gr);font-weight:600}
 .pf-sumline i{font-style:normal;font-size:17px}
 .pf-sum .ba-btn{margin-top:6px}
+
+/* Tu swing, detalle de un problema (8-dic) */
+.pf-row.msr span{font-size:12px}
+.pf-row.msr.ok span{color:var(--gr);font-weight:600}
+.pf-row.msr.work span{color:var(--ink);font-weight:600}
+.pf-row.msr.na span,.pf-row.msr.info span{color:var(--mut)}
+.pf-row[data-fault]{cursor:pointer}
+.cer-in.fd{gap:8px;text-align:left;align-items:stretch}
+.fd-img{width:100%;max-height:38vh;object-fit:cover;border-radius:12px}
+.fd-title{margin:6px 0 0;font-size:15px;font-weight:600}
+.fd-meta{margin:4px 0 0;font-size:12px;color:var(--mut)}
+.cer-in.fd>*{animation:none!important;opacity:1!important;transform:none!important}

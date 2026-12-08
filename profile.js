@@ -487,15 +487,17 @@ export function open(from) {
     <h1>${esc(name)}</h1>
     <p class="ficha-club">${pr && pr.club ? esc(pr.club) + " · " : ""}Desde ${mes(p.since)}</p>
   </div>
-  <div class="pf-cols two">
+  ${hcp === null && p.swingHcp === null ? "" : `<div class="pf-cols two">
     <div><small>Tu licencia dice</small><b>${hcp !== null ? fmtH(hcp) : "—"}</b></div>
     <div class="now"><small>Tu swing juega como un</small><b>${p.swingHcp !== null ? p.swingHcp : "—"}</b></div>
-  </div>
+  </div>`}
   <p class="pf-line">${two && hcp - p.swingHcp >= 1 ? `Tienes ${Math.round(hcp - p.swingHcp)} golpes esperándote en el campo.` : hcp === null ? (pr && pr.noHcp ? `Aún no tienes hándicap. <button class="link-btn inline" id="pf-addhcp">Cuando lo tengas, añádelo aquí.</button>` : `<button class="link-btn inline" id="pf-addhcp">Añade el hándicap de tu licencia</button> para ver tus dos números.`) : "El segundo número aparece cuando superes tu primer problema."}</p>
   ${p.idle ? `<p class="pf-line warn">Llevas ${p.idleWeeks} semanas sin practicar y tu swing empieza a notarlo.</p>` : p.idleWeeks === 3 && p.swingHcp !== null ? `<p class="pf-line warn">Llevas tres semanas sin practicar. Tu ${p.swingHcp} empieza a peligrar.</p>` : ""}
   <button class="pf-action" id="pf-share">Compartir mi ficha</button>
 
   <div class="pf-cols"><div><small>${p.sessions === 1 ? "Sesión" : "Sesiones"}</small><b>${p.sessions}</b></div><div><small>Localizados</small><b>${p.found}</b></div><div><small>Superados</small><b>${p.overcome}</b></div></div>
+
+  ${swingCard()}
 
   <div class="pf-head"><span>Tu bolsa</span><span>${p.clubs} de 14</span></div>
   <div class="bag">${CLUBS.map((c, i) => `<button class="bag-slot${i < p.clubs ? " got" : ""}" data-club="${i}" aria-label="${c.name}${i < p.clubs ? "" : ", por ganar"}">${clubSvg(c)}<span>${i <= p.clubs ? c.name : ""}</span></button>`).join("")}</div>
@@ -510,6 +512,8 @@ export function open(from) {
   <p class="pf-note">Cada una sirve para una persona, que entra como invitada por el socio n.º ${String(mb.number).padStart(4, "0")}.</p>`
   : ""}
 
+  ${pastList()}
+
   <div class="pf-head"><span>Tus hitos</span></div>
   ${p.hitos.length ? `<div class="pf-list">${p.hitos.map((h) => `<div class="pf-row hito"><b>${esc(h.text)}</b><span>${fecha(h.date)}</span></div>`).join("")}</div>` : `<p class="pf-note">Aquí se quedan, con su fecha, los días que recordarás.</p>`}
   ${mb ? `<div class="pf-head"><span>Tu cuenta</span></div>
@@ -523,9 +527,58 @@ export function open(from) {
   // Trae del servidor qué invitaciones se han usado ya; si cambia algo, se vuelve a pintar.
   if (mb && !open.fresh) sync("me").then((n) => { if (n && JSON.stringify(n.invitations) !== JSON.stringify(mb.invitations) && $("s-profile").classList.contains("active")) { open.fresh = true; open(); open.fresh = false; } });
   p.faults.filter((f) => f.state === "superado").forEach((f) => offerBeforeAfter(f.k, document.querySelector(`#pf-body .pf-row[data-fault="${f.k}"]`), true));
+  document.querySelectorAll("#pf-body .pf-row[data-fault]").forEach((r) => (r.onclick = (e) => { if (!e.target.closest(".ba-btn")) faultDetail(r.dataset.fault, p); }));
+  document.querySelectorAll("#pf-body [data-past]").forEach((r) => (r.onclick = () => window.BaffyPast?.(+r.dataset.past, "s-profile")));
   document.querySelectorAll("#pf-body .bag-slot.got").forEach((b) => (b.onclick = () => ceremony(CLUBS[+b.dataset.club], +b.dataset.club + 1, true)));
   show("s-profile");
 }
+// ---------- tu swing: las ocho medidas ----------
+// Cada medida con su estado, a partir de las dos últimas sesiones grabadas desde la vista que la ve.
+const MEASURES = [
+  { name: "Postura al colocarte", ks: ["tall", "crouch"], view: "side" },
+  { name: "Cabeza al subir el palo", ks: ["down"] },
+  { name: "Cabeza en el golpe", ks: ["up"] },
+  { name: "Cadera hacia la bola", ks: ["close"], view: "side" },
+  { name: "Cadera al subir el palo", ks: ["sway"], view: "front" },
+  { name: "Cadera en el golpe", ks: ["hang"], view: "front" },
+  { name: "Giro de hombros", ks: ["turn"], view: "front", est: true },
+  { name: "Ritmo", ks: ["tempo"], view: "front" },
+];
+function swingCard() {
+  const log = read("baffy.log", []);
+  if (!log.length) return "";
+  const rows = MEASURES.map((m) => {
+    const seen = log.filter((e) => (m.view === "front" ? e.front > e.side : m.view === "side" ? e.side >= e.front : true) && e.n).slice(-2);
+    if (!seen.length) return `<div class="pf-row msr na"><b>${m.name}</b><span>Grábate ${m.view === "front" ? "de frente" : "desde atrás"}</span></div>`;
+    if (m.est) return `<div class="pf-row msr info"><b>${m.name}</b><span>Estimación</span></div>`;
+    const bad = (e) => (m.ks[0] === "tempo" ? !!e.tempo : m.ks.some((k) => (e.counts[k] || 0) > e.n / 2));
+    const last = seen[seen.length - 1];
+    const st = bad(last) ? "Trabajándolo" : seen.some(bad) ? "Mejorando" : "Bien";
+    return `<div class="pf-row msr ${st === "Bien" ? "ok" : "work"}"><b>${m.name}</b><span>${st}</span></div>`;
+  }).join("");
+  return `<div class="pf-head"><span>Tu swing</span><span>8 medidas</span></div><div class="pf-list">${rows}</div>`;
+}
+// Un problema, en detalle: la imagen de cuando apareció, la imagen mental, el ejercicio y cuántas veces ha salido.
+async function faultDetail(k, p) {
+  const F = (window.BaffyFaults || {})[k], f = p.faults.find((x) => x.k === k);
+  if (!F || !f) return;
+  const log = read("baffy.log", []), times = log.filter((e) => (e.counts[k] || 0) > e.n / 2).length;
+  const a = await mediaGet(k + ":antes");
+  const el = $("pf-ceremony");
+  el.innerHTML = `<div class="cer-in fd"><p class="over">${STATE[f.state]}</p><h1>${esc(F.seen)}</h1>${a ? `<img class="fd-img" alt="" src="${a.src}">` : ""}
+    <p class="fd-title">${esc(F.title)}</p><p class="lead">${esc(F.image)}</p><p class="lead">${esc(F.drill)}</p>
+    <p class="fd-meta">Ha salido en ${times} ${times === 1 ? "sesión" : "sesiones"} · visto por primera vez el ${fecha(f.first)}</p><button class="btn" id="cer-ok">Cerrar</button></div>`;
+  el.hidden = false;
+  $("cer-ok").onclick = () => { el.hidden = true; el.innerHTML = ""; };
+}
+// Tus sesiones: las diez últimas, con su vídeo.
+function pastList() {
+  const h = read("baffy.hist", []);
+  if (!h.length) return "";
+  return `<div class="pf-head"><span>Tus sesiones</span><span>${h.length}</span></div><div class="pf-list">${[...h].reverse().map((x) =>
+    `<button class="pf-row nav" data-past="${x.id}"><b>${esc(x.title)}</b><span>${new Date(x.id).toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · ${x.n} swings ›</span></button>`).join("")}</div>`;
+}
+
 // ---------- hándicap de la licencia ----------
 // Decidido por Vicente el 7-dic: se escribe a mano. La federación no deja usar su buscador desde fuera de su página.
 function findHcp(from) {

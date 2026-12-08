@@ -262,3 +262,9 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:26px;line-height:
 .home-rows div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.18);font-size:13px}
 .home-rows span{color:rgba(255,255,255,.7)}
 .home-rows em{font-style:normal;text-align:right;color:#fff}
+
+/* Antes de empezar: la vista que falta (8-dic) */
+.view-ask{margin:0;font-size:13px;line-height:1.4;font-weight:600;color:var(--gr)}
+.view-ask:empty{display:none}
+.row[hidden]{display:none}
+.row.known .link-btn{color:var(--gr);font-weight:600;font-size:13px;min-height:36px}
