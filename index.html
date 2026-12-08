@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="stylesheet" href="styles.css?v=24">
 <link rel="stylesheet" href="profile.css?v=13">
 <link rel="stylesheet" href="baffy.css?v=4">
 <link rel="stylesheet" href="nav.css?v=2">
@@ -99,6 +99,7 @@
     <h1 id="r-title"></h1>
     <p class="text big" id="r-text"></p>
     <p class="ballfx" id="r-ball"></p>
+    <details class="howto" id="r-howto"><summary>Cómo practicarlo</summary><p id="r-drill"></p></details>
     <div class="vs" id="r-vs"></div>
     <div class="hint" id="r-hint"></div>
     <div class="btn-row">
@@ -208,7 +209,8 @@
   <p class="sum-section">Lo que dice tu profesor</p>
   <textarea id="coach-note" rows="4" placeholder="Apunta aquí lo que te diga. Será el tema de tu próxima sesión."></textarea>
   <div class="btn-row sticky">
-    <button class="btn" id="b-sheet-save">Guardar y volver</button>
+    <button class="btn" id="b-sheet-send">Enviar a mi profesor</button>
+    <button class="btn ghost" id="b-sheet-save">Guardar y volver</button>
   </div>
 </section>
 
@@ -258,7 +260,7 @@
 </section>
 
 <script type="module" src="profile.js?v=14"></script>
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 <script type="module" src="baffy.js?v=4"></script>
 <script type="module" src="nav.js?v=2"></script>
 </body>

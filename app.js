@@ -540,8 +540,12 @@ function saveSwing(topF, impF, apexF) {
   // Una sola idea por swing: la primera por prioridad.
   const kind = REAL.find((k) => flags[k]) || "ok";
   const F = FAULTS[kind];
-  const title = F ? lr(F.title) + "." : "Cabeza quieta.";
-  const text = F ? lr(F.image) : "Mantienes la altura mientras subes el palo y no te levantas antes del golpe. Eso es lo que buscamos.";
+  // Sin fallo: se dice lo que ha salido bien de lo mirado en este swing (hasta dos cosas).
+  const goods = (faceOn
+    ? [!flags.sway && "Giras sin irte hacia atrás.", !flags.hang && lr("Pasas el peso al pie izquierdo."), "Mantienes la altura y no te levantas antes del golpe."]
+    : [!flags.tall && !flags.crouch && `Te colocas bien, con la espalda a ${lean}°.`, !flags.close && "Dejas sitio a las manos en el golpe.", "Mantienes la altura y no te levantas antes del golpe."]).filter(Boolean).slice(0, 2);
+  const title = F ? lr(F.title) + "." : "Bien hecho.";
+  const text = F ? lr(F.image) : goods.join(" ");
   const ball = F ? F.ball : "";
   const short = { up: `Subes ${fmt(up)}`, down: `Bajas ${fmt(riseTop)}`, sway: `Te vas atrás ${vals.sway} cm`, hang: "Te quedas atrás", turn: "Giro corto", ok: "Cabeza quieta",
                   tall: "Muy de pie al colocarte", crouch: "Muy agachado al colocarte", close: `Te acercas ${closeV} cm a la bola` }[kind];
@@ -666,6 +670,7 @@ function showDetail(sw) {
   $("r-title").textContent = sw.title;
   $("r-text").textContent = sw.text;
   $("r-ball").textContent = sw.ball || "";
+  const FD = FAULTS[sw.kind]; $("r-howto").hidden = !FD; $("r-howto").open = false; $("r-drill").textContent = FD ? lr(FD.drill) : "";
   $("r-hint").textContent = sw.hint; $("r-hint").hidden = !sw.hint;
   $("r-vs").innerHTML = sw.vs && sw.vs.mine
     ? `<figure><figcaption>Este swing</figcaption><img alt="" src="${sw.vs.mine}"></figure><figure><figcaption>Tu mejor swing</figcaption><img alt="" src="${sw.vs.src}"></figure>`
@@ -772,7 +777,9 @@ function sessionStats() {
   // Orden: lo que encaja con la bola, y después el orden de un profesor (primero lo que pasa antes de mover el palo; el ritmo, al final).
   const seen = found.sort((a, b) => fit(b.k) - fit(a.k) || order.indexOf(a.k) - order.indexOf(b.k)).slice(0, 3);
   const top = seen[0];
-  return { id: sessionId, n, enough, seen, both, tempo: tp, kind: top ? top.k : "ok", bad: top ? top.count : 0, ball: ballAnswer,
+  // Con 3 o 4 swings se adelanta lo que más se repite, sin ejercicio ni registro en el perfil.
+  const early = !enough && n >= 3 ? order.map((k) => ({ k, count: swings.filter(isFault[k]).length })).find((f) => f.count > n / 2) || null : null;
+  return { id: sessionId, n, enough, seen, early, both, tempo: tp, kind: top ? top.k : "ok", bad: top ? top.count : 0, ball: ballAnswer,
            avg: n ? Math.round(swings.reduce((t, s) => t + dev(s), 0) / n) : 0 };
 }
 // Cómo se dice cada cosa vista en la sesión.
@@ -820,7 +827,7 @@ function goodThings(st) {
 function heroSwing(st) {
   const withClip = swings.filter((s) => s.clip);
   if (!withClip.length) return null;
-  const top = st.seen[0];
+  const top = st.seen[0] || st.early;
   if (top && top.k !== "tempo") {
     const hit = withClip.filter((s) => s.kind === top.k);
     const sev = (s) => Math.abs(s.vals[top.k] || 0);
@@ -837,7 +844,7 @@ function renderSummary() {
   const prev = all[all.length - 1] || null;
   if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball, vista: swings.filter((s) => s.faceOn).length > n / 2 ? "de frente" : "desde atrás", seen: st.seen.map((f) => ({ k: f.k, count: f.count })), blocks: drillLog }].slice(-20)));
   // El perfil (profile.js) lleva la cuenta de todas las sesiones: puntos, bolsa y estado de cada problema.
-  window.BaffyProfile?.record({ id: st.id, n, counts: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, DATA_ONLY.has(k) ? 0 : swings.filter(isFault[k]).length])),
+  window.BaffyProfile?.record({ id: st.id, n, counts: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, DATA_ONLY.has(k) || !st.enough ? 0 : swings.filter(isFault[k]).length])),
     tempo: st.seen.some((f) => f.k === "tempo"), front: swings.filter((s) => s.faceOn).length, side: swings.filter((s) => !s.faceOn).length, ball: ballAnswer,
     before: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, swings.find((s) => s.stills[k])?.stills[k]]).filter((e) => e[1])),
     after: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, [...swings].reverse().find((s) => s.after && s.after[k])?.after[k]]).filter((e) => e[1])) });
@@ -847,6 +854,7 @@ function renderSummary() {
   let title, lead;
   if (!n) { title = "Todavía no hay swings."; lead = ""; }
   else if (straight) { title = "La bola sale recta. No cambies nada."; lead = top ? `He visto que ${seenText(top, n, st).name.toLowerCase()}, pero si la bola va recta, hoy no hace falta cambiarlo.` : "Sigue con el mismo swing."; }
+  else if (!st.enough && st.early) { const E = FAULTS[st.early.k]; title = lr(E.title) + "."; lead = `${E.seen} en ${st.early.count} de ${n}. Haz ${MIN_SWINGS - n} más y te lo confirmo.`; }
   else if (!st.enough) { title = "Aún es pronto para decirte algo."; lead = `Con ${n} ${n === 1 ? "swing" : "swings"} no sé qué se repite. Haz al menos ${MIN_SWINGS} y te digo una sola cosa.`; }
   else if (top) { const T = seenText(top, n, st); title = lr(F.title) + "."; lead = top.k === "tempo" ? `${T.line} ${F.ball}` : `${F.seen} en ${top.count} de ${n} swings. ${F.ball}`; }
   else { title = "Hoy no veo nada que se repita."; lead = `En los ${n} swings no hay nada que salga mal en la mayoría. ${swings.filter((s) => s.faceOn).length > n / 2 ? "La próxima vez grábate desde atrás y miro tu postura." : "La próxima vez grábate de frente y miro tu cadera."}`; }
@@ -1152,6 +1160,48 @@ function openSheet() {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem("baffy.coachNote") || "{}"); } catch {}
   $("coach-note").value = saved.text || "";
   show("s-sheet"); $("s-sheet").scrollTop = 0;
+}
+// La hoja como imagen, para mandarla por WhatsApp o guardarla.
+$("b-sheet-send").onclick = async () => {
+  const blob = await sheetImage();
+  const file = new File([blob], `baffy-sesion-${new Date().toISOString().slice(0, 10)}.png`, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: "Mi sesión de Baffy" }); return; } catch { return; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+async function sheetImage() {
+  const W = 1080, P = 72, c = document.createElement("canvas"), x = c.getContext("2d");
+  c.width = W; c.height = 3000;
+  x.fillStyle = "#F6F3EC"; x.fillRect(0, 0, W, c.height);
+  let y = P;
+  const font = (w, px, serif) => (x.font = `${w} ${px}px ${serif ? "Newsreader, Georgia, serif" : "-apple-system, system-ui, sans-serif"}`);
+  const wrap = (t, maxW, lh, color = "#1C1F1A") => { x.fillStyle = color; const words = String(t).split(" "); let line = ""; for (const w of words) { const tl = line ? line + " " + w : w; if (x.measureText(tl).width > maxW && line) { x.fillText(line, P, y); y += lh; line = w; } else line = tl; } if (line) { x.fillText(line, P, y); y += lh; } };
+  const load = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+  const body = $("sheet-body");
+  font(600, 26); x.fillStyle = "#5A5D54"; x.fillText("BAFFY · HOJA PARA LA CLASE", P, y); y += 64;
+  font(400, 60, true); wrap(body.querySelector("h1").textContent, W - 2 * P, 70);
+  font(400, 30); wrap(body.querySelector(".lead").textContent, W - 2 * P, 40, "#5A5D54"); y += 20;
+  const items = [...body.querySelectorAll(".sheet-item")];
+  for (const it of items) {
+    x.strokeStyle = "#E3DDCF"; x.lineWidth = 2; x.beginPath(); x.moveTo(P, y); x.lineTo(W - P, y); x.stroke(); y += 28;
+    const im = it.querySelector("img"), top = y; let tx = P;
+    if (im) { const i = await load(im.src); if (i) { const w = 240, h = Math.round((w * 4) / 3); x.save(); x.beginPath(); x.rect(P, y, w, h); x.clip(); const sc = Math.max(w / i.width, h / i.height); x.drawImage(i, P + (w - i.width * sc) / 2, y, i.width * sc, i.height * sc); x.restore(); tx = P + w + 32; } }
+    const old = P, maxW = W - tx - P; y = top + 36;
+    const txt = (t, w, px, col, lh) => { font(w, px); x.fillStyle = col; const words = t.split(" "); let line = ""; for (const wd of words) { const tl = line ? line + " " + wd : wd; if (x.measureText(tl).width > maxW && line) { x.fillText(line, tx, y); y += lh; line = wd; } else line = tl; } if (line) { x.fillText(line, tx, y); y += lh; } };
+    txt(it.querySelector("b").textContent, 700, 34, "#1C1F1A", 44);
+    const tech = it.querySelector("i"); if (tech) txt(`(${tech.textContent})`, 400, 26, "#5A5D54", 36);
+    it.querySelectorAll("span").forEach((sp) => txt(sp.textContent, 400, 28, "#1C1F1A", 38));
+    y = Math.max(y, top + (im ? 340 : 0)) + 20; void old;
+  }
+  for (const sec of body.querySelectorAll(".sum-section")) {
+    const list = sec.nextElementSibling; if (!list || !list.classList.contains("sheet-list")) continue;
+    y += 16; font(600, 24); x.fillStyle = "#5A5D54"; x.fillText(sec.textContent.toUpperCase(), P, y); y += 44;
+    font(400, 30); list.querySelectorAll("li").forEach((li) => { wrap("· " + li.textContent, W - 2 * P, 42); y += 6; });
+  }
+  const note = $("coach-note").value.trim();
+  if (note) { y += 16; font(600, 24); x.fillStyle = "#5A5D54"; x.fillText("LO QUE DICE MI PROFESOR", P, y); y += 44; font(400, 30); wrap(note, W - 2 * P, 42); }
+  y += 40; font(400, 22); x.fillStyle = "#8A8C83"; x.fillText("Medidas aproximadas tomadas con la cámara del móvil.", P, y); y += P;
+  const out = document.createElement("canvas"); out.width = W; out.height = y; out.getContext("2d").drawImage(c, 0, 0);
+  return new Promise((r) => out.toBlob(r, "image/png"));
 }
 $("b-sheet-save").onclick = () => {
   const text = $("coach-note").value.trim();

@@ -268,3 +268,14 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:26px;line-height:
 .view-ask:empty{display:none}
 .row[hidden]{display:none}
 .row.known .link-btn{color:var(--gr);font-weight:600;font-size:13px;min-height:36px}
+
+/* Resultado de un swing: el ejercicio, plegado (8-dic) */
+.howto{font-size:13px;color:var(--ink);border-top:1px solid var(--line);padding-top:8px;opacity:0;transition:opacity .5s ease}
+.result.reveal .howto{opacity:1}
+.howto summary{cursor:pointer;font-weight:600;color:var(--gr);list-style:none}
+.howto summary::-webkit-details-marker{display:none}
+.howto summary::after{content:" ›"}
+.howto[open] summary::after{content:" ⌄"}
+.howto p{margin:6px 0 0;line-height:1.45}
+.howto[hidden]{display:none}
+#s-sheet .btn-row.sticky{flex-direction:column;gap:8px}
