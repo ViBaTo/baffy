@@ -248,7 +248,8 @@ export function record(s) {
   const done = p.faults.find((f) => f.state === "superado" && f.done === entry.date);
   if (done) saved.then(() => offerBeforeAfter(done.k, $("sum-progress")));
   const shown = read("baffy.clubs", 0);
-  if (p.clubs > shown) { write("baffy.clubs", p.clubs); ceremony(CLUBS[p.clubs - 1], p.clubs); }
+  if (p.clubs > shown) { write("baffy.clubs", p.clubs); pendingClub = { c: CLUBS[p.clubs - 1], n: p.clubs }; }
+  renderSummaryCard(p, p.points - prevPts);
   sync();
   return p;
 }
@@ -449,18 +450,23 @@ const fullName = (pr) => [pr && pr.name, pr && pr.surname].filter(Boolean).join(
 const intro = document.querySelector("#s-intro .intro-body");
 if (intro) { intro.insertAdjacentHTML("beforeend", `<button class="link-btn" id="b-profile">Mi perfil</button>`); $("b-profile").onclick = () => open("s-intro"); }
 gate();
-const stats = $("sum-stats");
-if (stats) stats.insertAdjacentHTML("beforebegin", `<div class="sum-card pf-sum" id="sum-progress" hidden></div>`);
+const foot = $("sum-foot");
+if (foot) foot.insertAdjacentHTML("beforeend", `<div class="pf-sum" id="sum-progress" hidden></div>`);
 
+// En el resumen, el progreso es una sola línea al pie que abre el perfil. Si hay palo nuevo, se anuncia aquí
+// y su ceremonia se abre al salir del resumen, para no tapar el análisis.
 function renderSummaryCard(p, gained) {
   const el = $("sum-progress"); if (!el) return;
   const has = !!read("baffy.profile", null);
   el.hidden = false;
-  el.innerHTML = `<p class="sum-label">Tu progreso</p>
-    <div class="pf-sumrow"><div><b>+${gained}</b><span>puntos hoy</span></div><div><b>${p.clubs} de 14</b><span>palos en tu bolsa</span></div><div><b>${p.streak || 1}</b><span>${(p.streak || 1) === 1 ? "semana" : "semanas seguidas"}</span></div></div>
-    <p class="sum-note">${p.next ? nextText(p) : "Tienes la bolsa completa."}</p>
-    <button class="btn small" id="b-sum-profile">${has ? "Ver mi perfil" : "Crear mi ficha de socio"}</button>`;
-  $("b-sum-profile").onclick = () => (has ? open("s-summary") : edit("s-summary"));
+  const club = pendingClub ? `Palo nuevo: ${pendingClub.c.name.toLowerCase()}` : `${p.clubs} de 14 palos`;
+  el.innerHTML = `<button class="pf-sumline" id="b-sum-profile"><span><b>+${gained} puntos</b> · ${club}</span><i aria-hidden="true">›</i></button>`;
+  $("b-sum-profile").onclick = () => { flushCeremony(); has ? open("s-summary") : edit("s-summary"); };
+}
+let pendingClub = null;
+export function flushCeremony() {
+  if (!pendingClub) return;
+  const { c, n } = pendingClub; pendingClub = null; ceremony(c, n);
 }
 function nextText(p) {
   const c = p.next, left = c.at - p.points, need = (c.need || 0) - p.faults.filter((x) => x.done).length;
@@ -765,4 +771,4 @@ async function share() {
   };
   $("shr-go").onclick = () => out(false); $("shr-save").onclick = () => out(true);
 }
-window.BaffyProfile = { record, open, compute, ceremony, shareCard, CARD_STYLES, watching, openBeforeAfter, mediaPut, CLUBS, RULES };
+window.BaffyProfile = { record, open, compute, ceremony, flushCeremony, shareCard, CARD_STYLES, watching, openBeforeAfter, mediaPut, CLUBS, RULES };

@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=19">
-<link rel="stylesheet" href="profile.css?v=11">
+<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="profile.css?v=12">
 <link rel="stylesheet" href="baffy.css?v=4">
 <link rel="stylesheet" href="nav.css?v=2">
 </head>
@@ -86,6 +86,7 @@
 <!-- 4. Resultado -->
 <section id="s-result" class="screen result">
   <div class="replay">
+    <img class="replay-bg" alt="" aria-hidden="true">
     <canvas id="r-canvas" aria-label="Tu swing, paso a paso"></canvas>
     <p class="replay-cap" id="r-cap" aria-live="polite"></p>
     <button class="replay-again" id="b-replay" hidden>Ver otra vez</button>
@@ -104,27 +105,41 @@
   </div>
 </section>
 
-<!-- 5. Resumen de la sesión -->
-<section id="s-summary" class="screen">
-  <div class="sum-head">
+<!-- 5. Resumen de la sesión: una pantalla, con el vídeo arriba -->
+<section id="s-summary" class="screen sumv">
+  <div class="replay sum-hero" id="sum-hero">
+    <img class="replay-bg" alt="" aria-hidden="true">
+    <canvas id="sum-canvas" aria-label="Tu swing, con la línea de lo que hay que mirar"></canvas>
+    <p class="replay-cap" id="sum-cap" aria-live="polite"></p>
+    <button class="replay-again" id="b-sum-replay" hidden>Ver otra vez</button>
+  </div>
+  <div class="sum-body">
     <p class="over" id="sum-over">Tu sesión</p>
     <h1 id="sum-title"></h1>
     <p class="lead" id="sum-lead"></p>
+    <div class="sum-good" id="sum-good"></div>
+    <p class="sum-section" id="sum-seen-h">Qué trabajar · toca para elegir</p>
+    <div id="sum-seen" class="sum-seen"></div>
+    <div class="sum-foot" id="sum-foot"></div>
+    <div class="btn-row sticky">
+      <button class="btn" id="b-more">Seguir practicando</button>
+      <button class="btn ghost" id="b-exit">Salir</button>
+    </div>
+    <button class="link-btn sum-all-link" id="b-detail">Ver todo el análisis</button>
   </div>
-  <p class="sum-section" id="sum-seen-h">Lo que he visto. Toca lo que quieras trabajar</p>
-  <div id="sum-seen" class="sum-seen"></div>
+</section>
+
+<!-- 5b. Todo el análisis de la sesión -->
+<section id="s-detail" class="screen">
+  <div class="top-bar"><button class="back" id="b-detail-back" aria-label="Volver al resumen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><p class="over">Todo el análisis</p><span class="back"></span></div>
+  <div id="sum-coach"></div>
   <div id="sum-drills"></div>
-  <div class="sum-card" id="sum-stats"></div>
+  <div id="sum-stats"></div>
   <div class="sum-pair" id="sum-pair"></div>
-  <div class="sum-card" id="sum-looked"></div>
-  <div class="sum-card" id="sum-coach"></div>
-  <button class="btn ghost sum-ask" data-ask>Pregúntale a Baffy</button>
+  <div id="sum-looked"></div>
   <p class="sum-section" id="sum-all">Todos los swings</p>
   <div id="sum-list" class="sum-list"></div>
-  <div class="btn-row sticky">
-    <button class="btn" id="b-more">Seguir practicando</button>
-    <button class="btn ghost" id="b-exit">Salir</button>
-  </div>
+  <button class="btn ghost sum-ask" data-ask>Pregúntale a Baffy</button>
 </section>
 
 <!-- 6. Pregunta de la bola -->
@@ -192,8 +207,8 @@
   </div>
 </section>
 
-<script type="module" src="profile.js?v=11"></script>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="profile.js?v=12"></script>
+<script type="module" src="app.js?v=20"></script>
 <script type="module" src="baffy.js?v=4"></script>
 <script type="module" src="nav.js?v=2"></script>
 </body>

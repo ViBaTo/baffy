@@ -170,3 +170,9 @@
 .consent input,.pf-form .consent input,.join .consent input{flex:none;width:20px;height:20px;min-height:0;padding:0;margin:0;border-radius:5px;border:1.5px solid #B9B19F;background:var(--card);-webkit-appearance:none;appearance:none;display:grid;place-items:center}
 .consent input:checked,.join .consent input:checked{background:var(--gr);border-color:var(--gr)}
 .consent input:checked::after{content:"";width:9px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translateY(-1px)}
+
+/* Resumen de la sesión: el progreso es una línea al pie */
+.pf-sumline{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:10px 0;font:inherit;font-size:13px;color:var(--mut);text-align:left;cursor:pointer}
+.pf-sumline b{color:var(--gr);font-weight:600}
+.pf-sumline i{font-style:normal;font-size:17px}
+.pf-sum .ba-btn{margin-top:6px}

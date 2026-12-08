@@ -186,3 +186,48 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:26px;line-height:
 .looked li.ok em{color:var(--gr);font-weight:600}
 .looked li.bad em{color:var(--ink);font-weight:600}
 .looked li.info em{color:var(--mut)}
+
+/* Resumen en una pantalla: vídeo arriba, titular, lo bueno, qué trabajar y botones (8-dic) */
+#s-summary.sumv{padding:0;overflow-y:auto}
+.sum-hero.replay{height:38vh;min-height:210px;flex-shrink:0}
+.sum-hero .replay-cap{font-size:16px;padding:36px 16px 12px;min-height:0}
+.sum-hero[hidden]{display:none}
+.sum-body{display:flex;flex-direction:column;gap:6px;padding:16px 20px calc(env(safe-area-inset-bottom) + 8px);flex:1}
+.sum-body>h1{font-size:24px}
+.sum-body .lead{font-size:13px;line-height:1.4}
+.sum-body .sum-section{margin:10px 0 0;font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;color:var(--mut)}
+.sum-good:empty{display:none}
+.good{margin:2px 0 0;font-size:13px;line-height:1.35;padding-left:18px;position:relative}
+.good::before{content:"";position:absolute;left:2px;top:5px;width:8px;height:4px;border-left:1.6px solid var(--gr);border-bottom:1.6px solid var(--gr);transform:rotate(-45deg)}
+.sumv .sum-seen{gap:0;margin-top:2px}
+.sumv .seen{border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:9px 0;gap:10px;align-items:center}
+.sumv .seen:last-child{border-bottom:1px solid var(--line)}
+.sumv .seen .tick{width:20px;height:20px;margin:0}
+.sumv .seen b{font-size:14px}
+.sumv .seen span span{font-size:12px;margin-top:1px}
+.sum-foot:empty{display:none}
+.sumv .btn-row.sticky{margin-top:auto;padding-top:8px}
+.sumv .btn-row .btn{min-height:46px}
+.sum-all-link{align-self:center;min-height:36px;font-size:13px;color:var(--gr);font-weight:600;opacity:1}
+/* Todo el análisis */
+#s-detail{overflow-y:auto}
+#s-detail>*{flex-shrink:0}
+.top-bar{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-bottom:4px}
+.top-bar .back{width:40px;height:40px;display:grid;place-items:center;border:0;background:none;color:var(--ink);padding:0;cursor:pointer}
+.top-bar .back svg{width:22px;height:22px}
+#s-detail .sum-section{margin:20px 0 0;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.sum-note.line{margin-top:6px;color:var(--ink)}
+#s-detail .looked{margin-top:6px}
+#s-detail .sum-ask{margin-top:20px}
+.sheet-row{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:6px;cursor:pointer}
+.sheet-row b{display:block;font-size:14px}
+.sheet-row small{display:block;font-size:12px;color:var(--mut);margin-top:2px}
+.sheet-row i{font-style:normal;font-size:18px;color:var(--mut)}
+.ask-coach{margin-top:6px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.replay-bg{position:absolute;inset:-24px;width:calc(100% + 48px);height:calc(100% + 48px);object-fit:cover;filter:blur(18px) brightness(.5) saturate(.8);pointer-events:none}
+.replay-bg:not([src]){display:none}
+.sum-hero.replay{height:36vh}
+@media (max-height:600px){.sum-hero.replay{height:30vh;min-height:170px}.sum-body>h1{font-size:22px}}
+.sum-body{padding-top:12px;gap:4px}
+.sum-body .sum-section{margin-top:8px}
+.sum-all-link{min-height:32px}
