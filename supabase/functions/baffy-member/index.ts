@@ -103,13 +103,18 @@ Deno.serve(async (req: Request) => {
       const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
       const { error } = await db.from("email_codes").insert({ member_id: who.id, code_hash: await sha(`${who.id}:${code}`), expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString() });
       if (error) return json({ error: "SERVER" }, 500);
-      const hi = who.name ? `Hola, ${who.name}:` : "Hola:";
+      // El correo sale en el idioma de la app (b.lang: "en" o, por defecto, "es").
+      const en = b.lang === "en";
+      const M = en
+        ? { hi: who.name ? `Hi ${who.name},` : "Hi,", subject: `Your Baffy code: ${code}`, line: "Your code to sign in to Baffy is", foot: "It works once and expires in ten minutes. If you didn't ask for it, you can ignore this email." }
+        : { hi: who.name ? `Hola, ${who.name}:` : "Hola:", subject: `Tu código de Baffy: ${code}`, line: "Tu código para entrar en Baffy es", foot: "Vale una vez y caduca en diez minutos. Si no lo has pedido tú, no hagas nada." };
+      const hi = M.hi;
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
         body: JSON.stringify({
-          from: Deno.env.get("MAIL_FROM") || "Baffy <baffy@vibato.io>", to: [email], subject: `Tu código de Baffy: ${code}`,
-          text: `${hi}\n\nTu código para entrar en Baffy es ${code}\n\nVale una vez y caduca en diez minutos. Si no lo has pedido tú, no hagas nada.\n\nBaffy`,
-          html: `<div style="font-family:Georgia,serif;color:#1C1F1A;max-width:420px;margin:0 auto;padding:24px"><p style="font-size:20px;margin:0 0 24px">Baffy</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;margin:0 0 8px">${hi.replace(/[<>&]/g, "")}</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;margin:0 0 20px">Tu código para entrar en Baffy es</p><p style="font-family:Menlo,Consolas,monospace;font-size:32px;letter-spacing:6px;margin:0 0 20px">${code}</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:13px;color:#5A5D54;margin:0">Vale una vez y caduca en diez minutos. Si no lo has pedido tú, no hagas nada.</p></div>`,
+          from: Deno.env.get("MAIL_FROM") || "Baffy <baffy@vibato.io>", to: [email], subject: M.subject,
+          text: `${hi}\n\n${M.line} ${code}\n\n${M.foot}\n\nBaffy`,
+          html: `<div style="font-family:Georgia,serif;color:#1C1F1A;max-width:420px;margin:0 auto;padding:24px"><p style="font-size:20px;margin:0 0 24px">Baffy</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;margin:0 0 8px">${hi.replace(/[<>&]/g, "")}</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;margin:0 0 20px">${M.line}</p><p style="font-family:Menlo,Consolas,monospace;font-size:32px;letter-spacing:6px;margin:0 0 20px">${code}</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:13px;color:#5A5D54;margin:0">${M.foot}</p></div>`,
         }),
       });
       if (!r.ok) { console.error("resend", r.status, await r.text()); return json({ error: "MAIL_FAIL" }, 502); }

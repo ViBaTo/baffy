@@ -24,7 +24,7 @@ if (inv) localStorage.setItem("baffy.inv", inv.slice(0, 40));
 const MEMBER_API = localStorage.getItem("baffy.memberApi") || "https://rfkyarjmkncjcplbtiyi.supabase.co/functions/v1/baffy-member";
 const PUBLIC_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJma3lhcmpta25jamNwbGJ0aXlpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NTY4NzMsImV4cCI6MjExMjIzMjg3M30.Y45XGL6b38nRM5x3TO2fYJED9_mc9pHOb53G_OCbNWk"; // clave pública (anon) del proyecto, la misma que usa baffy.js: está pensada para ir en la app
 async function api(body) {
-  const r = await fetch(MEMBER_API, { method: "POST", headers: { "content-type": "application/json", apikey: PUBLIC_KEY, Authorization: `Bearer ${PUBLIC_KEY}` }, body: JSON.stringify(body) });
+  const r = await fetch(MEMBER_API, { method: "POST", headers: { "content-type": "application/json", apikey: PUBLIC_KEY, Authorization: `Bearer ${PUBLIC_KEY}` }, body: JSON.stringify({ lang: window.BaffyLang || "es", ...body }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "SERVER");
   return j;
@@ -518,6 +518,8 @@ export function open(from) {
   ${p.hitos.length ? `<div class="pf-list">${p.hitos.map((h) => `<div class="pf-row hito"><b>${esc(h.text)}</b><span>${fecha(h.date)}</span></div>`).join("")}</div>` : `<p class="pf-note">Aquí se quedan, con su fecha, los días que recordarás.</p>`}
   ${mb ? `<div class="pf-head"><span>Tu cuenta</span></div>
   <div class="pf-list"><button class="pf-row nav" id="pf-link"><b>Entrar en otro dispositivo</b><span>›</span></button></div>` : ""}
+  <div class="pf-head"><span>Idioma</span></div>
+  <div class="pf-list"><button class="pf-row nav" data-lang-switch><b>Idioma</b><span data-lang-name></span></button></div>
   `;
   $("pf-share").onclick = share;
   if ($("pf-link")) $("pf-link").onclick = linkDevice;

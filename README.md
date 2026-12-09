@@ -22,3 +22,10 @@ Esta es la **prueba técnica de cámara**: comprueba el encuadre con la cámara 
 - **Lo alto del swing**: punto más alto de las manos.
 - **Golpe**: las manos vuelven a la altura de la cadera.
 - La subida de la cabeza se pasa a centímetros con la altura que indicas (nariz a tobillo ≈ 90 % de la altura). Es aproximada.
+
+## Idiomas (español e inglés)
+
+- Baffy se escribe en español. `i18n.js` (se carga el primero) pasa al inglés lo que se ve: texto de la página, lienzos (hoja, ficha, antes y después), lo que se comparte y las fechas.
+- Idioma por defecto: el del dispositivo (español si es español; inglés en cualquier otro). Se cambia en la portada (botón arriba a la derecha), en Perfil → Idioma y en el menú de "Pregúntale a Baffy". `?lang=en` en el enlace lo fija.
+- Texto nuevo: escríbelo en español en el código y añade su traducción en `EN` dentro de `i18n.js` (`{}` = un trozo, `{n}` = un número). Para ver lo que falta: abre la app con `?lang=en` y escribe `BaffyMissing()` en la consola.
+- El servidor también: la conversación contesta en el idioma de la app (`context.idioma`) y el correo con el código sale en ese idioma (`lang`).
