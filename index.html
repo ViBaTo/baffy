@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=19">
-<link rel="stylesheet" href="profile.css?v=11">
+<link rel="stylesheet" href="styles.css?v=24">
+<link rel="stylesheet" href="profile.css?v=13">
 <link rel="stylesheet" href="baffy.css?v=4">
 <link rel="stylesheet" href="nav.css?v=2">
 </head>
@@ -21,11 +21,12 @@
 
 <!-- 1. Bienvenida -->
 <section id="s-intro" class="screen dark active">
-  <div class="intro-photo" aria-hidden="true"></div>
+  <div class="intro-photo" aria-hidden="true"><img class="intro-img" id="home-img" alt="" hidden></div>
   <div class="intro-body">
     <p class="wordmark">Baffy</p>
     <h1>Tu profesor para los días que practicas solo.</h1>
-    <p class="lead">Te grabas, ves si subes la cabeza y sabes qué practicar. Prueba técnica: todo se analiza en tu móvil.</p>
+    <p class="lead">Te grabas sin tocar el móvil. Baffy mira tu swing, te enseña qué te frena y qué practicar.</p>
+    <div class="home-live" id="home-live" hidden></div>
     <button class="btn light" id="b-start">Analizar mi swing</button>
     <button class="link-btn ask-link" data-ask>Pregúntale a Baffy</button>
   </div>
@@ -36,20 +37,22 @@
   <div class="card">
     <p class="over">Antes de empezar</p>
     <h1>Deja el móvil apoyado y aléjate.</h1>
+    <p class="view-ask" id="view-ask"></p>
     <ul class="tips">
       <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg><span>En vertical, apoyado en el cesto o la bolsa</span></li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M12 8v7M9 21l3-6 3 6M8 11h8"/></svg><span>A un par de pasos, de frente a ti</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M12 8v7M9 21l3-6 3 6M8 11h8"/></svg><span id="tip-view">A un par de pasos, de frente a ti</span></li>
       <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l5 4V6L7 10H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/></svg><span>Baffy te avisa en grande y con sonidos</span></li>
     </ul>
     <div class="rows">
-      <div class="row"><span>Juegas</span>
+      <div class="row known" id="row-known" hidden><span id="known-text"></span><button class="link-btn" id="b-known">Cambiar</button></div>
+      <div class="row" id="row-hand"><span>Juegas</span>
         <div class="seg light" id="hand-choice"><button data-hand="right">Diestro</button><button data-hand="left">Zurdo</button></div>
       </div>
       <div class="row"><span>Cámara</span>
         <div class="seg light" id="cam-choice"><button data-cam="front">Delantera</button><button data-cam="rear">Trasera</button></div>
       </div>
       <small id="cam-help"></small>
-      <label class="row" for="i-height"><span>Tu altura</span><span><input id="i-height" type="number" inputmode="numeric" min="120" max="220" value="175"> cm</span></label>
+      <label class="row" id="row-height" for="i-height"><span>Tu altura</span><span><input id="i-height" type="number" inputmode="numeric" min="120" max="220" value="175"> cm</span></label>
     </div>
     <p class="coach-topic" id="coach-topic"></p>
     <p class="note" id="setup-msg"></p>
@@ -61,7 +64,7 @@
 <section id="s-cam" class="screen cam">
   <video id="video" playsinline muted autoplay></video>
   <canvas id="overlay"></canvas>
-  <div class="cam-top"><p class="wordmark">Baffy</p><button class="link-btn" id="b-points" aria-pressed="false">Ver puntos</button></div>
+  <div class="cam-top"><p class="wordmark">Baffy</p><p class="cam-drill" id="cam-drill" hidden></p><button class="link-btn" id="b-points" aria-pressed="false">Ver puntos</button></div>
   <p class="cam-info" id="cam-info"></p>
   <div class="cam-center">
     <div id="cam-icon" class="cam-icon" aria-hidden="true"></div>
@@ -86,6 +89,7 @@
 <!-- 4. Resultado -->
 <section id="s-result" class="screen result">
   <div class="replay">
+    <img class="replay-bg" alt="" aria-hidden="true">
     <canvas id="r-canvas" aria-label="Tu swing, paso a paso"></canvas>
     <p class="replay-cap" id="r-cap" aria-live="polite"></p>
     <button class="replay-again" id="b-replay" hidden>Ver otra vez</button>
@@ -95,6 +99,7 @@
     <h1 id="r-title"></h1>
     <p class="text big" id="r-text"></p>
     <p class="ballfx" id="r-ball"></p>
+    <details class="howto" id="r-howto"><summary>Cómo practicarlo</summary><p id="r-drill"></p></details>
     <div class="vs" id="r-vs"></div>
     <div class="hint" id="r-hint"></div>
     <div class="btn-row">
@@ -104,26 +109,87 @@
   </div>
 </section>
 
-<!-- 5. Resumen de la sesión -->
-<section id="s-summary" class="screen">
-  <div class="sum-head">
+<!-- 5. Resumen de la sesión: una pantalla, con el vídeo arriba -->
+<section id="s-summary" class="screen sumv">
+  <div class="replay sum-hero" id="sum-hero">
+    <img class="replay-bg" alt="" aria-hidden="true">
+    <canvas id="sum-canvas" aria-label="Tu swing, con la línea de lo que hay que mirar"></canvas>
+    <p class="replay-cap" id="sum-cap" aria-live="polite"></p>
+    <button class="replay-again" id="b-sum-replay" hidden>Ver otra vez</button>
+  </div>
+  <div class="sum-body">
     <p class="over" id="sum-over">Tu sesión</p>
     <h1 id="sum-title"></h1>
     <p class="lead" id="sum-lead"></p>
+    <div class="sum-good" id="sum-good"></div>
+    <p class="sum-section" id="sum-seen-h">Qué trabajar · toca para elegir</p>
+    <div id="sum-seen" class="sum-seen"></div>
+    <div class="sum-foot" id="sum-foot"></div>
+    <div class="btn-row sticky">
+      <button class="btn" id="b-more">Seguir practicando</button>
+      <button class="btn ghost" id="b-exit">Salir</button>
+    </div>
+    <button class="link-btn sum-all-link" id="b-detail">Ver todo el análisis</button>
   </div>
-  <p class="sum-section" id="sum-seen-h">Lo que he visto. Toca lo que quieras trabajar</p>
-  <div id="sum-seen" class="sum-seen"></div>
+</section>
+
+<!-- 5b. Todo el análisis de la sesión -->
+<section id="s-detail" class="screen">
+  <div class="top-bar"><button class="back" id="b-detail-back" aria-label="Volver al resumen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><p class="over">Todo el análisis</p><span class="back"></span></div>
+  <div id="sum-coach"></div>
   <div id="sum-drills"></div>
-  <div class="sum-card" id="sum-stats"></div>
+  <div id="sum-stats"></div>
   <div class="sum-pair" id="sum-pair"></div>
-  <div class="sum-card" id="sum-looked"></div>
-  <div class="sum-card" id="sum-coach"></div>
-  <button class="btn ghost sum-ask" data-ask>Pregúntale a Baffy</button>
+  <div id="sum-looked"></div>
   <p class="sum-section" id="sum-all">Todos los swings</p>
   <div id="sum-list" class="sum-list"></div>
-  <div class="btn-row sticky">
-    <button class="btn" id="b-more">Seguir practicando</button>
-    <button class="btn ghost" id="b-exit">Salir</button>
+  <button class="btn ghost sum-ask" data-ask>Pregúntale a Baffy</button>
+</section>
+
+<!-- 5c. Bloque guiado: entrada y resultado -->
+<section id="s-drill-intro" class="screen">
+  <div class="drill-in">
+    <p class="over" id="di-over"></p>
+    <h1 id="di-title"></h1>
+    <p class="drill-image" id="di-image"></p>
+    <p class="sum-section">El ejercicio</p>
+    <p class="text" id="di-drill"></p>
+    <p class="sum-section">Cómo va</p>
+    <p class="text" id="di-how"></p>
+    <p class="note" id="di-view"></p>
+    <button class="btn" id="b-drill-go">Empezar</button>
+    <button class="link-btn quiet" id="b-drill-skip">Ahora no</button>
+  </div>
+</section>
+<section id="s-drill-result" class="screen sumv">
+  <div class="replay sum-hero" id="dr-hero">
+    <img class="replay-bg" alt="" aria-hidden="true">
+    <canvas id="dr-canvas" aria-label="Tu mejor swing del bloque"></canvas>
+    <p class="replay-cap" id="dr-cap" aria-live="polite"></p>
+    <button class="replay-again" id="b-dr-replay" hidden>Ver otra vez</button>
+  </div>
+  <div class="sum-body">
+    <p class="over" id="dr-over"></p>
+    <h1 id="dr-title"></h1>
+    <p class="lead" id="dr-lead"></p>
+    <div class="dr-dots" id="dr-dots" aria-hidden="true"></div>
+    <div class="btn-row sticky col" id="dr-btns"></div>
+  </div>
+</section>
+
+<!-- 5d. Una sesión pasada -->
+<section id="s-past" class="screen sumv">
+  <div class="replay sum-hero" id="ps-hero">
+    <img class="replay-bg" alt="" aria-hidden="true">
+    <canvas id="ps-canvas" aria-label="El swing clave de esa sesión"></canvas>
+    <p class="replay-cap" id="ps-cap" aria-live="polite"></p>
+    <button class="replay-again" id="b-ps-replay" hidden>Ver otra vez</button>
+  </div>
+  <div class="sum-body">
+    <p class="over" id="ps-over"></p>
+    <h1 id="ps-title"></h1>
+    <p class="lead" id="ps-lead"></p>
+    <div class="btn-row sticky"><button class="btn ghost" id="b-ps-back">Volver</button></div>
   </div>
 </section>
 
@@ -143,7 +209,8 @@
   <p class="sum-section">Lo que dice tu profesor</p>
   <textarea id="coach-note" rows="4" placeholder="Apunta aquí lo que te diga. Será el tema de tu próxima sesión."></textarea>
   <div class="btn-row sticky">
-    <button class="btn" id="b-sheet-save">Guardar y volver</button>
+    <button class="btn" id="b-sheet-send">Enviar a mi profesor</button>
+    <button class="btn ghost" id="b-sheet-save">Guardar y volver</button>
   </div>
 </section>
 
@@ -192,8 +259,8 @@
   </div>
 </section>
 
-<script type="module" src="profile.js?v=11"></script>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="profile.js?v=14"></script>
+<script type="module" src="app.js?v=24"></script>
 <script type="module" src="baffy.js?v=4"></script>
 <script type="module" src="nav.js?v=2"></script>
 </body>

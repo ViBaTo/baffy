@@ -185,3 +185,97 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:26px;line-height:
 .looked em{font-style:normal;font-size:12px;text-align:right;color:var(--mut)}
 .looked li.ok em{color:var(--gr);font-weight:600}
 .looked li.bad em{color:var(--ink);font-weight:600}
+.looked li.info em{color:var(--mut)}
+
+/* Resumen en una pantalla: vídeo arriba, titular, lo bueno, qué trabajar y botones (8-dic) */
+#s-summary.sumv{padding:0;overflow-y:auto}
+.sum-hero.replay{height:38vh;min-height:210px;flex-shrink:0}
+.sum-hero .replay-cap{font-size:16px;padding:36px 16px 12px;min-height:0}
+.sum-hero[hidden]{display:none}
+.sum-body{display:flex;flex-direction:column;gap:6px;padding:16px 20px calc(env(safe-area-inset-bottom) + 8px);flex:1}
+.sum-body>h1{font-size:24px}
+.sum-body .lead{font-size:13px;line-height:1.4}
+.sum-body .sum-section{margin:10px 0 0;font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;color:var(--mut)}
+.sum-good:empty{display:none}
+.good{margin:2px 0 0;font-size:13px;line-height:1.35;padding-left:18px;position:relative}
+.good::before{content:"";position:absolute;left:2px;top:5px;width:8px;height:4px;border-left:1.6px solid var(--gr);border-bottom:1.6px solid var(--gr);transform:rotate(-45deg)}
+.sumv .sum-seen{gap:0;margin-top:2px}
+.sumv .seen{border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:9px 0;gap:10px;align-items:center}
+.sumv .seen:last-child{border-bottom:1px solid var(--line)}
+.sumv .seen .tick{width:20px;height:20px;margin:0}
+.sumv .seen b{font-size:14px}
+.sumv .seen span span{font-size:12px;margin-top:1px}
+.sum-foot:empty{display:none}
+.sumv .btn-row.sticky{margin-top:auto;padding-top:8px}
+.sumv .btn-row .btn{min-height:46px}
+.sum-all-link{align-self:center;min-height:36px;font-size:13px;color:var(--gr);font-weight:600;opacity:1}
+/* Todo el análisis */
+#s-detail{overflow-y:auto}
+#s-detail>*{flex-shrink:0}
+.top-bar{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-bottom:4px}
+.top-bar .back{width:40px;height:40px;display:grid;place-items:center;border:0;background:none;color:var(--ink);padding:0;cursor:pointer}
+.top-bar .back svg{width:22px;height:22px}
+#s-detail .sum-section{margin:20px 0 0;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.sum-note.line{margin-top:6px;color:var(--ink)}
+#s-detail .looked{margin-top:6px}
+#s-detail .sum-ask{margin-top:20px}
+.sheet-row{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:6px;cursor:pointer}
+.sheet-row b{display:block;font-size:14px}
+.sheet-row small{display:block;font-size:12px;color:var(--mut);margin-top:2px}
+.sheet-row i{font-style:normal;font-size:18px;color:var(--mut)}
+.ask-coach{margin-top:6px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.replay-bg{position:absolute;inset:-24px;width:calc(100% + 48px);height:calc(100% + 48px);object-fit:cover;filter:blur(18px) brightness(.5) saturate(.8);pointer-events:none}
+.replay-bg:not([src]){display:none}
+.sum-hero.replay{height:36vh}
+@media (max-height:600px){.sum-hero.replay{height:30vh;min-height:170px}.sum-body>h1{font-size:22px}}
+.sum-body{padding-top:12px;gap:4px}
+.sum-body .sum-section{margin-top:8px}
+.sum-all-link{min-height:32px}
+
+/* Bloque guiado (8-dic) */
+.cam-drill{margin:0;font-size:13px;font-weight:600;background:rgba(255,255,255,.16);border-radius:999px;padding:6px 12px}
+.cam-drill[hidden]{display:none}
+#s-drill-intro{overflow:hidden}
+.drill-in{display:flex;flex-direction:column;gap:8px;flex:1;padding:16px 8px 0}
+.drill-in .sum-section{margin:14px 0 0;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.drill-image{margin:4px 0 0;font-family:var(--serif);font-size:19px;line-height:1.3}
+.drill-in .btn{margin-top:auto}
+.drill-in .link-btn.quiet{margin:4px auto 0}
+.drill-in .note{color:var(--red);font-weight:600;font-size:13px}
+.dr-dots{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.dr-dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid #B9B19F}
+.dr-dots i.ok{background:var(--gr);border-color:var(--gr)}
+.btn-row.col{flex-direction:column;gap:8px}
+.drilling #mode{display:none}
+
+/* Portada viva (8-dic) */
+.intro-photo{position:relative;overflow:hidden}
+.intro-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 30%}
+.intro-photo::after{content:"";position:absolute;left:0;right:0;bottom:0;height:45%;background:linear-gradient(to top,#2C3A30,transparent)}
+#s-intro.live .intro-body>h1,#s-intro.live .intro-body>.lead{display:none}
+.home-live{display:flex;flex-direction:column;gap:4px}
+.home-live[hidden]{display:none}
+.home-live .over{color:rgba(255,255,255,.7)}
+.home-focus{margin:0;font-family:var(--serif);font-size:28px;line-height:1.1;color:#fff}
+.home-image{margin:2px 0 0;font-size:13px;line-height:1.4;color:rgba(255,255,255,.8)}
+.home-rows{margin-top:10px;border-top:1px solid rgba(255,255,255,.18)}
+.home-rows div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.18);font-size:13px}
+.home-rows span{color:rgba(255,255,255,.7)}
+.home-rows em{font-style:normal;text-align:right;color:#fff}
+
+/* Antes de empezar: la vista que falta (8-dic) */
+.view-ask{margin:0;font-size:13px;line-height:1.4;font-weight:600;color:var(--gr)}
+.view-ask:empty{display:none}
+.row[hidden]{display:none}
+.row.known .link-btn{color:var(--gr);font-weight:600;font-size:13px;min-height:36px}
+
+/* Resultado de un swing: el ejercicio, plegado (8-dic) */
+.howto{font-size:13px;color:var(--ink);border-top:1px solid var(--line);padding-top:8px;opacity:0;transition:opacity .5s ease}
+.result.reveal .howto{opacity:1}
+.howto summary{cursor:pointer;font-weight:600;color:var(--gr);list-style:none}
+.howto summary::-webkit-details-marker{display:none}
+.howto summary::after{content:" ›"}
+.howto[open] summary::after{content:" ⌄"}
+.howto p{margin:6px 0 0;line-height:1.45}
+.howto[hidden]{display:none}
+#s-sheet .btn-row.sticky{flex-direction:column;gap:8px}
