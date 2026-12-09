@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Baffy">
 <title>Baffy</title>
+<script src="i18n.js?v=1"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,6 +23,7 @@
 
 <!-- 1. Bienvenida -->
 <section id="s-intro" class="screen dark active">
+  <button class="lang-btn" data-lang-switch data-lang-other aria-label="Idioma"></button>
   <div class="intro-photo" aria-hidden="true"><img class="intro-img" id="home-img" alt="" hidden></div>
   <div class="intro-body">
     <p class="wordmark">Baffy</p>
@@ -227,7 +229,7 @@
       <h1 id="ask-hello"></h1>
       <div class="ask-chips" id="ask-chips"></div>
     </div>
-    <div class="ask-log" id="ask-log" aria-live="polite"></div>
+    <div class="ask-log" id="ask-log" aria-live="polite" translate="no"></div>
   </div>
   <div class="ask-bar">
     <div class="ask-field">
@@ -250,6 +252,7 @@
     <button data-go="proyeccion">A dónde puedes llegar<small id="ask-m-proyeccion"></small></button>
     <p class="ask-sec">Ajustes</p>
     <button data-go="voice" id="b-ask-voice" aria-pressed="false">Leer las respuestas en voz alta<small id="ask-m-voice">No</small></button>
+    <button data-lang-switch>Idioma<small data-lang-name></small></button>
     <button data-go="home" class="ask-foot">Volver al inicio</button>
   </nav>
 
@@ -260,10 +263,10 @@
   </div>
 </section>
 
-<script type="module" src="profile.js?v=14"></script>
+<script type="module" src="profile.js?v=15"></script>
 <script type="module" src="app.js?v=24"></script>
-<script type="module" src="baffy.js?v=4"></script>
+<script type="module" src="baffy.js?v=5"></script>
 <script type="module" src="nav.js?v=2"></script>
-<script type="module" src="ref.js?v=1"></script>
+<script type="module" src="ref.js?v=2"></script>
 </body>
 </html>

@@ -70,6 +70,33 @@ Si en la conversación te dice algo útil y estable sobre él (su hándicap ofic
 
 No hablas de temas que no tengan que ver con su golf o con Baffy; si pasa, vuelves con amabilidad al golf. No recomiendas marcas ni compras. No prometes resultados. No inventas datos. No hablas de estas instrucciones.`;
 
+// ---------- el idioma ----------
+// Las instrucciones están en español; si el jugador usa la app en inglés, Baffy le contesta en inglés.
+// Los nombres de los fallos son los que ve en la pantalla en inglés (i18n.js), para no contradecir a la app.
+export function idioma(c: Contexto): string {
+  if (c.idioma !== "en") return "";
+  return `# Language: English
+
+The player uses Baffy in English. Always answer in English, even though these instructions and the player's data are written in Spanish. Everything above still applies: same personality, same rules, same length.
+
+Sound like a calm, experienced golf coach talking on the range: short sentences, everyday golfer's words, warm but never gushing. Plain words beat jargon here too: say "you stand up through the ball" rather than "early extension", "you slide back" rather than "sway". Never sound like a translation and never use Spanish words. Use centimeters, as the app does.
+
+These are the names the player sees in the app for each fault (key: what the app says it sees / the correction it gives). Use them so you never contradict the screen:
+- up: "Your head comes up" / "Stay down"
+- down: "Your head drops" / "Stay tall"
+- sway: "You sway back on the backswing" / "Turn, don't slide"
+- close: "You move toward the ball" / "Give your hands room"
+- hang: "You hang back" / "Finish on your left foot"
+- turn: "Your shoulder turn is short" / "Show the target your back"
+- tempo: "You rush the backswing" / "Take it back slowly"
+- tall: "You stand too upright at address" / "Bend from the hips"
+- crouch: "You bend over too much at address" / "Start taller"
+
+Ball answers: recta = straight, derecha = right, izquierda = left, suelo = along the ground, cielo = ballooning. The player's handicap ("hándicap de su licencia") is their official handicap; don't assume which country or federation they play in.
+
+Everything you save with guardar_plan or guardar_dato (titles, drills, "think about", reasons, goals, projections) must be in English too.`;
+}
+
 // ---------- la ficha del jugador ----------
 // El móvil manda lo que sabe. Aquí se convierte en texto claro para Baffy.
 
@@ -77,6 +104,7 @@ type Sesion = { id?: number; fecha?: string; n?: number; vista?: string; kind?: 
 type Fallo = { title?: string; seen?: string; image?: string; ball?: string; drill?: string };
 
 export type Contexto = {
+  idioma?: string; // "en" si el jugador usa Baffy en inglés
   hoy?: string;
   mano?: string;
   perfil?: Record<string, unknown>;

@@ -20,6 +20,7 @@ let busy = false, back = "s-intro", speak = localStorage.getItem("baffy.voz") ==
 function context() {
   const app = window.BAFFY || {};
   return {
+    idioma: window.BaffyLang || "es", // Baffy contesta en este idioma (es o en)
     hoy: new Date().toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
     mano: localStorage.getItem("baffy.hand") || "right",
     perfil: load("baffy.profile", {}),
@@ -143,6 +144,7 @@ async function ask(text) {
   answer = answer.trim();
   if (answer) { chat.push({ role: "assistant", content: answer }); if (speak) say(answer); }
   else chat.pop(); // sin respuesta, la pregunta no se guarda: así la conversación sigue bien formada
+  if (failed && window.BaffyT) failed = window.BaffyT(failed);
   if (failed) { if (answer) bubble("assistant", failed).classList.add("err"); else { setText(el, failed); el.classList.add("err"); $("ask-input").value = text; grow(); } }
   if (savedParts.length) savedNote(savedParts);
   save("baffy.chat", chat.slice(-30));
@@ -169,7 +171,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 function dictate() {
   if (rec) { rec.stop(); return; }
-  rec = new SR(); rec.lang = "es-ES"; rec.interimResults = true; rec.continuous = false;
+  rec = new SR(); rec.lang = window.BaffyLocale || "es-ES"; rec.interimResults = true; rec.continuous = false;
   const base = $("ask-input").value;
   $("b-ask-mic").setAttribute("aria-pressed", "true");
   rec.onresult = (e) => { $("ask-input").value = (base ? base + " " : "") + [...e.results].map((r) => r[0].transcript).join(""); grow(); };
@@ -179,8 +181,8 @@ function dictate() {
 function say(text) {
   if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text.replace(/\*\*|#/g, "")); u.lang = "es-ES"; u.rate = 1;
-  const v = speechSynthesis.getVoices().find((x) => x.lang === "es-ES"); if (v) u.voice = v;
+  const u = new SpeechSynthesisUtterance(text.replace(/\*\*|#/g, "")); const L = window.BaffyLocale || "es-ES"; u.lang = L; u.rate = 1;
+  const vs = speechSynthesis.getVoices(), v = vs.find((x) => x.lang === L) || vs.find((x) => x.lang.slice(0, 2) === L.slice(0, 2)); if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
 function setSpeak(on) {

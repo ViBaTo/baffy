@@ -16,7 +16,7 @@ sec.innerHTML = `
   <h1 class="ref-title">Driver, de frente</h1>
   <p class="lead ref-lead">Fíjate en tres cosas: los hombros giran hasta dar la espalda al objetivo, las manos llegan al golpe por delante de la bola y acaba de pie, en equilibrio, mirando al objetivo.</p>
   <p class="note ref-note">Pronto: desde atrás y con hierro.</p>`;
-document.body.insertBefore(sec, document.querySelector("script"));
+document.body.insertBefore(sec, document.querySelector("body > script"));
 
 const v = $("ref-video");
 let from = "s-intro";

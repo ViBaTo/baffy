@@ -1,0 +1,811 @@
+// Baffy · idiomas (español e inglés).
+// Baffy se escribe en español: todos los textos de app.js, profile.js, baffy.js e index.html siguen en español.
+// Este archivo, cargado antes que nada, pasa al inglés lo que se ve cuando el idioma es inglés:
+//  · el texto de la página (y los cambios que van llegando), con aria-label, placeholder, title y alt;
+//  · lo que se dibuja en un lienzo (hoja del profesor, ficha, antes y después), lo que se comparte y lo que se copia;
+//  · las fechas ("es-ES" pasa a inglés).
+// El idioma: el que se elija en la app (baffy.lang); si no, el del dispositivo (español si es español, inglés si no).
+// ?lang=en o ?lang=es en la dirección lo fija (sirve para mandar el enlace ya en inglés).
+// Cómo añadir un texto nuevo: escríbelo en español en el código y añade su traducción en EN, abajo.
+//  · {} es cualquier trozo (se traduce también si está en la lista) y {n} un número.
+//  · Si un texto no está, se intenta por partes: separado por " · ", por frases y sin el punto final.
+//  · Lo que no está en la lista se queda en español. Para encontrarlo: abre la app con ?lang=en y en la consola
+//    escribe BaffyMissing(): lista los textos en español que hay ahora en la pantalla (y los dibujados en lienzos).
+(() => {
+  const KEY = "baffy.lang";
+  const q = new URLSearchParams(location.search).get("lang");
+  if (q === "es" || q === "en") { try { localStorage.setItem(KEY, q); } catch {} }
+  let saved = null; try { saved = localStorage.getItem(KEY); } catch {}
+  const device = (navigator.languages && navigator.languages[0]) || navigator.language || "es";
+  const LANG = saved === "es" || saved === "en" ? saved : /^es\b/i.test(device) ? "es" : "en";
+  // Para las fechas en inglés: el inglés del dispositivo si lo es (en-GB, en-US...), si no inglés de EE. UU.
+  const LOCALE = LANG === "en" ? (/^en\b/i.test(device) ? device : "en-US") : "es-ES";
+  document.documentElement.lang = LANG;
+
+  const setLang = (l) => { try { localStorage.setItem(KEY, l); } catch {} const u = new URL(location.href); u.searchParams.delete("lang"); location.replace(u.toString()); };
+  window.BaffyLang = LANG;
+  window.BaffyLocale = LOCALE;
+  window.BaffySetLang = setLang;
+  // El botón de idioma: cualquier elemento con data-lang-switch cambia al otro idioma y recarga.
+  // data-lang-name enseña el idioma actual; data-lang-other, el otro.
+  const NAMES = { es: "Español", en: "English" };
+  const paintSwitches = (root = document) => {
+    const put = (e, t) => { if (e.getAttribute("translate") !== "no") e.setAttribute("translate", "no"); if (e.textContent !== t) e.textContent = t; };
+    root.querySelectorAll("[data-lang-name]").forEach((e) => put(e, NAMES[LANG]));
+    root.querySelectorAll("[data-lang-other]").forEach((e) => put(e, NAMES[LANG === "es" ? "en" : "es"]));
+  };
+  document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-lang-switch]"); if (b) setLang(LANG === "es" ? "en" : "es"); }, true);
+
+  // El botón de idioma de la portada (arriba a la derecha).
+  const css = document.createElement("style");
+  css.textContent = ".lang-btn{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:16px;z-index:5;background:rgba(28,31,26,.28);border:1px solid rgba(246,243,236,.35);color:#F6F3EC;font:500 13px -apple-system,system-ui,sans-serif;padding:6px 12px;border-radius:999px;cursor:pointer}";
+  document.head.appendChild(css);
+
+  const T = (s) => s;
+  window.BaffyT = T;
+  if (LANG === "es") { document.addEventListener("DOMContentLoaded", () => { paintSwitches(); new MutationObserver(() => paintSwitches()).observe(document.body, { childList: true, subtree: true }); }); return; }
+
+  // ======================================================================================
+  // Inglés. Tono: el de Baffy (profesor tranquilo, club elegante), frases cortas, palabras de golfista.
+  // ======================================================================================
+  const EN = {
+    // ---------- portada ----------
+    "Tu profesor para los días que practicas solo.": "Your coach for the days you practice alone.",
+    "Te grabas sin tocar el móvil. Baffy mira tu swing, te enseña qué te frena y qué practicar.": "Film yourself hands-free. Baffy watches your swing, shows you what's holding you back and what to practice.",
+    "Analizar mi swing": "Analyze my swing",
+    "Pregúntale a Baffy": "Ask Baffy",
+    "Practicar": "Practice",
+    "Estás trabajando": "You're working on",
+    "Tu swing": "Your swing",
+    "La última vez no vi nada que se repitiera": "Last time nothing kept repeating",
+    "Tu última sesión": "Your last session",
+    "Tu clase": "Your lesson",
+    "Hoy": "Today", "Ayer": "Yesterday", "Mañana": "Tomorrow",
+    "Hace {n} días": "{0} days ago",
+    "El lunes": "Monday", "El martes": "Tuesday", "El miércoles": "Wednesday", "El jueves": "Thursday", "El viernes": "Friday", "El sábado": "Saturday", "El domingo": "Sunday",
+    "llévale la hoja": "bring your coach the sheet",
+    "{n} de {n} {} en el bloque": "{0} of {1} {2} in the block",
+    "{n} swings, nada que se repita": "{0} swings, nothing repeating",
+    "{} en {n} de {n}": "{0} in {1} of {2}",
+    "Hoy grábate desde atrás y miro tu postura.": "Today, film from behind and I'll check your posture.",
+    "Hoy grábate de frente y miro tu cadera.": "Today, film face-on and I'll check your hips.",
+    "Mi perfil": "My profile",
+    "Ver el swing bien hecho": "See a good swing",
+    "Inicio": "Home",
+    "Secciones de Baffy": "Baffy sections",
+
+    // ---------- antes de empezar ----------
+    "Antes de empezar": "Before you start",
+    "Deja el móvil apoyado y aléjate.": "Prop up your phone and step back.",
+    "En vertical, apoyado en el cesto o la bolsa": "Upright, leaning on the basket or your bag",
+    "A un par de pasos, de frente a ti": "A couple of steps away, facing you",
+    "A un par de pasos, detrás de ti, mirando al objetivo": "A couple of steps away, behind you, looking at the target",
+    "Baffy te avisa en grande y con sonidos": "Baffy guides you with big text and sounds",
+    "Cambiar": "Change",
+    "Juegas": "You play",
+    "Diestro": "Right-handed",
+    "Zurdo": "Left-handed",
+    "Cámara": "Camera",
+    "Delantera": "Front",
+    "Trasera": "Back",
+    "Tu altura": "Your height",
+    "Estoy listo": "I'm ready",
+    "Hoy grábate desde atrás: me falta ver tu postura y si te acercas a la bola.": "Today, film from behind: I still need to see your posture and whether you move toward the ball.",
+    "Hoy grábate de frente: me falta ver tu cadera y tu ritmo.": "Today, film face-on: I still need to see your hips and your tempo.",
+    "Gran angular: abarca más y puedes quedarte más cerca. No verás la pantalla. Un pitido grave largo es «aléjate», dos graves «acércate», tres «no te veo», uno medio «sube los brazos» y dos agudos «listo».": "Wide angle: it sees more, so you can stand closer. You won't see the screen. One long low beep means \"step back\", two low beeps \"come closer\", three \"I can't see you\", one middle beep \"raise your arms\" and two high beeps \"ready\".",
+    "Te ves en la pantalla, en rojo o verde.": "You'll see yourself on screen, in red or green.",
+    "Tema de hoy, de tu profesor: «{}»": "Today's focus, from your coach: \"{0}\"",
+    "{} · {n} cm": "{0} · {1} cm",
+
+    // ---------- cámara ----------
+    "Ver puntos": "Show points",
+    "Ocultar puntos": "Hide points",
+    "Preparando la cámara": "Getting the camera ready",
+    "Preparando": "Getting ready",
+    "Cabeza a cadera": "Head to hips",
+    "Hay luz": "Enough light",
+    "Sitio para el palo": "Room for the club",
+    "Modo de práctica": "Practice mode",
+    "Swing a swing": "Swing by swing",
+    "Sesión seguida": "Full session",
+    "Aún no hay swings": "No swings yet",
+    "Salir": "Exit",
+    "No he podido abrir la cámara. Revisa el permiso de cámara para este sitio en Ajustes.": "I couldn't open the camera. Check the camera permission for this site in Settings.",
+    "Cargando el análisis, unos segundos": "Loading the analysis, just a few seconds",
+    "Algo ha fallado": "Something went wrong",
+    "No se ha podido cargar el análisis. Revisa la conexión y vuelve a intentarlo.": "The analysis couldn't load. Check your connection and try again.",
+    "girada": "rotated", "APAISADA": "LANDSCAPE", "cámara": "camera", "lente gran angular": "wide-angle lens", "la imagen llega en espejo": "the image is mirrored",
+    "zoom {} (de {} a {})": "zoom {0} ({1} to {2})",
+    "Colócate": "Get set",
+    "Compruebo que te veo bien": "Checking I can see you",
+    "Terminar bloque · {n} de {n}": "End block · {0} of {1}",
+    "Ver resultados · {n} {}": "See results · {0} {1}",
+    "Listo.": "Ready.",
+    "Haz tu swing": "Make your swing",
+    "No hace falta que toques nada": "No need to touch anything",
+    "No te veo": "I can't see you",
+    "Ponte delante del móvil, a un par de pasos": "Stand in front of the phone, a couple of steps away",
+    "Falta luz": "Not enough light",
+    "Ponte de cara a la luz": "Face the light",
+    "Acércate": "Come closer",
+    "Aléjate": "Step back",
+    "un paso": "one step",
+    "un poco más": "a little more",
+    "Te veo muy pequeño": "You look very small",
+    "No te veo ni la cabeza ni la cadera": "I can't see your head or your hips",
+    "No te veo la cadera": "I can't see your hips",
+    "No te veo la cabeza": "I can't see your head",
+    "El palo se saldría por arriba": "The club would go out of frame",
+    "Sube los brazos": "Raise your arms",
+    "Como en lo alto del swing, un segundo": "As if at the top of your swing, for a second",
+    "Quieto un momento": "Hold still a moment",
+    "No he visto el final del swing.": "I didn't see the end of the swing.",
+    "No te he visto bien la cabeza en el golpe.": "I couldn't see your head clearly at impact.",
+    "Eso no parecía un swing: la bajada ha sido muy lenta.": "That didn't look like a swing: the downswing was very slow.",
+    "Te has movido del sitio. Colócate y dale otra vez.": "You moved from your spot. Set up and go again.",
+    "Eso no parecía un swing.": "That didn't look like a swing.",
+    "Swing {n} guardado": "Swing {0} saved",
+    "No lo veo desde aquí": "I can't see it from here",
+    "Pon el móvil de frente a ti": "Put the phone in front of you",
+    "Pon el móvil detrás de ti": "Put the phone behind you",
+    "Bien": "Good",
+    "{n} de {n} {}": "{0} of {1} {2}",
+
+    // ---------- los fallos (catálogo) ----------
+    "Inclínate desde la cadera": "Bend from the hips",
+    "Te colocas muy de pie": "You stand too upright at address",
+    "La reverencia. Antes de empezar, hazle una pequeña reverencia a la bola.": "The bow. Before you start, give the ball a small bow.",
+    "Sin inclinación los brazos no tienen sitio y el palo pasa por encima de la bola.": "Without that tilt your arms have no room and the club passes over the ball.",
+    "Un palo pegado a la espalda: toca cabeza, espalda y trasero. Inclínate sin que se despegue y dobla un poco las rodillas.": "A club along your spine, touching head, back and backside. Tilt forward without it coming away and flex your knees a little.",
+    "Empieza más alto": "Start taller",
+    "Te colocas muy agachado": "You bend over too much at address",
+    "El taburete alto. Colócate como apoyado en un taburete de bar.": "The tall stool. Set up as if perched on a bar stool.",
+    "Te obliga a levantarte para llegar y el contacto cambia cada vez.": "It forces you to stand up to reach the ball, so your contact changes every time.",
+    "Quédate abajo": "Stay down",
+    "Subes la cabeza": "Your head comes up",
+    "El techo bajo. Hay un techo justo encima de tu gorra. Golpea sin tocarlo.": "The low ceiling. There's a ceiling just above your cap. Hit without touching it.",
+    "Tocas la bola por arriba y sale rasa.": "You catch the top of the ball and it runs along the ground.",
+    "Una silla detrás, rozándote. Haz el swing sin separarte de ella. 10 veces sin bola, luego 10 con bola.": "A chair behind you, just touching. Swing without coming away from it. 10 times without a ball, then 10 with one.",
+    "Mantente alto": "Stay tall",
+    "Bajas la cabeza": "Your head drops",
+    "El hilo. Un hilo tira de tu gorra hacia arriba mientras subes el palo.": "The string. A string pulls your cap up as you take the club back.",
+    "Das al suelo antes que a la bola.": "You hit the ground before the ball.",
+    "De espaldas al sol, mira tu sombra: la cabeza no baja mientras subes el palo. 10 medios swings.": "With the sun behind you, watch your shadow: your head doesn't drop on the way back. 10 half swings.",
+    "Gira, no te vayas": "Turn, don't slide",
+    "Te vas hacia atrás al subir": "You sway back on the backswing",
+    "El barril. Giras dentro de un barril sin tocar las paredes.": "The barrel. You turn inside a barrel without touching the sides.",
+    "Un golpe bueno y uno malo, sin saber por qué.": "One good shot, one bad one, and you don't know why.",
+    "El cesto de bolas pegado por fuera del pie derecho. Sube sin que la rodilla lo toque.": "Put the ball basket just outside your right foot. Swing back without your knee touching it.",
+    "Deja sitio a las manos": "Give your hands room",
+    "Te acercas a la bola": "You move toward the ball",
+    "La silla. Hay una silla detrás, tocándote el trasero hasta después del golpe.": "The chair. A chair behind you touches your backside until after impact.",
+    "Sin sitio para los brazos le das con la punta o por arriba, y a veces sale muy a la derecha.": "With no room for your arms you hit it off the toe or thin, and sometimes it goes way right.",
+    "De espaldas a una pared o una silla, con el trasero tocándola. Medios swings lentos sin despegarte hasta después del golpe.": "Back up to a wall or a chair so your backside touches it. Slow half swings, staying in contact until after impact.",
+    "Acaba en el pie izquierdo": "Finish on your left foot",
+    "Te quedas atrás": "You hang back",
+    "La lata. Al bajar, aplasta una lata con el pie izquierdo.": "The can. On the way down, crush a can with your left foot.",
+    "Golpes al suelo y bolas flojas.": "Fat shots and weak ball flight.",
+    "Pies juntos; al bajar, da un paso hacia el objetivo y golpea. Termina con el talón derecho arriba, tres segundos.": "Feet together; on the way down, step toward the target and hit. Finish with your right heel up for three seconds.",
+    "Enseña la espalda": "Show the target your back",
+    "Giras poco los hombros": "Your shoulder turn is short",
+    "La espalda al objetivo. Arriba, alguien que esté en el objetivo te ve la espalda.": "Back to the target. At the top, someone standing at the target sees your back.",
+    "Te falta distancia.": "You're losing distance.",
+    "Palo cruzado sobre el pecho. Gira hasta que apunte a la bola. 10 veces.": "A club across your chest. Turn until it points at the ball. 10 times.",
+    "Sube sin prisa": "Take it back slowly",
+    "Subes con prisa": "You rush the backswing",
+    "Uno, dos, tres... ya. Cuentas tres al subir y «ya» al pegar.": "One, two, three... hit. Count three on the way back and \"hit\" as you strike it.",
+    "Si cada swing lleva un ritmo distinto, el contacto también cambia: un golpe bueno y otro malo.": "If every swing has a different rhythm, your contact changes too: one good shot, one bad.",
+    "Cinco medios swings contando en voz alta «uno, dos, tres» al subir y «ya» al bajar. Después, cinco enteros con la misma cuenta.": "Five half swings counting out loud \"one, two, three\" on the way back and \"hit\" on the way down. Then five full swings with the same count.",
+    "Tu ritmo cambia de un swing a otro": "Your tempo changes from swing to swing",
+
+    // ---------- un swing ----------
+    "Giras sin irte hacia atrás.": "You turn without swaying back.",
+    "Pasas el peso al pie izquierdo.": "You shift your weight to your left foot.",
+    "Mantienes la altura y no te levantas antes del golpe.": "You keep your height and don't stand up before impact.",
+    "Te colocas bien, con la espalda a {n}°.": "Good setup, with your back at {0}°.",
+    "Dejas sitio a las manos en el golpe.": "You give your hands room at impact.",
+    "Bien hecho.": "Well done.",
+    "Subes {n} cm": "Up {0} cm",
+    "Bajas {n} cm": "Down {0} cm",
+    "Te vas atrás {n} cm": "Sway back {0} cm",
+    "Giro corto": "Short turn",
+    "Cabeza quieta": "Steady head",
+    "Muy de pie al colocarte": "Too upright at address",
+    "Muy agachado al colocarte": "Too bent over at address",
+    "Te acercas {n} cm a la bola": "{0} cm toward the ball",
+    "Tu móvil está analizando unas {n} imágenes por segundo, así que la imagen del golpe puede ir un pelín adelantada o atrasada.": "Your phone is analyzing about {0} frames per second, so the impact image may be a touch early or late.",
+    "Aquí has subido {n} cm": "Here you've come up {0} cm",
+    "Aquí has bajado {n} cm": "Here you've dropped {0} cm",
+    "Aquí te has ido {n} cm atrás": "Here you've swayed back {0} cm",
+    "Aquí tu cadera sigue donde empezó": "Here your hips are still where they started",
+    "Aquí te has acercado {n} cm a la bola": "Here you've moved {0} cm toward the ball",
+    "Al colocarte, tu espalda está casi recta": "At address, your back is almost upright",
+    "Al colocarte, estás muy echado hacia delante": "At address, you're bent too far forward",
+    "Aquí tus hombros han girado poco": "Here your shoulders haven't turned much",
+    "Arriba, tu cabeza sigue a su altura": "At the top, your head stays at its height",
+    "Swing": "Swing",
+    "Swing {n}": "Swing {0}",
+    "Swing {n} · {}": "Swing {0} · {1}",
+    "Este swing": "This swing",
+    "Tu mejor swing": "Your best swing",
+    "Este es tu mejor swing hasta ahora. Lo guardo para compararlo con los siguientes.": "This is your best swing so far. I'll keep it to compare with the next ones.",
+    "Aquí empiezas": "This is where you start",
+    "Tu swing, paso a paso": "Your swing, step by step",
+    "Ver otra vez": "Watch again",
+    "Cómo practicarlo": "How to practice it",
+    "Otro swing": "Another swing",
+    "Ver resumen": "See summary",
+    "Tu swing, con la línea de lo que hay que mirar": "Your swing, with a line on what to watch",
+    "El que más te mueves": "The one where you move most",
+
+    // ---------- la bola ----------
+    "Antes del resumen": "Before the summary",
+    "¿Cómo han salido la mayoría?": "How did most of them fly?",
+    "He practicado sin bola": "I practiced without a ball",
+    "Recta": "Straight", "A la derecha": "Right", "A la izquierda": "Left", "Por el suelo": "Along the ground", "Al cielo": "Sky-high",
+    "bola recta": "straight ball", "bola a la derecha": "ball going right", "bola a la izquierda": "ball going left", "bola por el suelo": "ball along the ground", "bola al cielo": "ball ballooning",
+    "sin bola": "no ball",
+
+    // ---------- el resumen ----------
+    "Tu sesión": "Your session",
+    "Tu sesión · {n} {}": "Your session · {0} {1}",
+    "swing": "swing", "swings": "swings",
+    "Qué trabajar · toca para elegir": "What to work on · tap to choose",
+    "Seguir practicando": "Keep practicing",
+    "Practicar esto ahora": "Practice this now",
+    "Ver todo el análisis": "See the full analysis",
+    "Volver al resumen": "Back to summary",
+    "Todo el análisis": "Full analysis",
+    "Todos los swings": "All swings",
+    "Todavía no hay swings.": "No swings yet.",
+    "La bola sale recta. No cambies nada.": "The ball is flying straight. Don't change a thing.",
+    "He visto que {}, pero si la bola va recta, hoy no hace falta cambiarlo.": "I noticed {0}, but if the ball is going straight, there's no need to change it today.",
+    "Sigue con el mismo swing.": "Keep the same swing.",
+    "{} en {n} de {n}. Haz {n} más y te lo confirmo.": "{0} in {1} of {2}. Hit {3} more and I'll confirm it.",
+    "Aún es pronto para decirte algo.": "It's too early to tell you anything.",
+    "Con {n} {} no sé qué se repite. Haz al menos {n} y te digo una sola cosa.": "With {0} {1} I can't tell what's repeating. Hit at least {2} and I'll give you one thing to work on.",
+    "{} en {n} de {n} swings.": "{0} in {1} of {2} swings.",
+    "Hoy no veo nada que se repita.": "Nothing is repeating today.",
+    "La próxima vez grábate desde atrás y miro tu postura.": "Next time, film from behind and I'll check your posture.",
+    "La próxima vez grábate de frente y miro tu cadera.": "Next time, film face-on and I'll check your hips.",
+    "En los {n} swings no hay nada que salga mal en la mayoría.": "Across your {0} swings, nothing goes wrong in most of them.",
+    "Lo que haces bien": "What you do well",
+    "Encaja con la {}.": "It matches the {0}.",
+    "Encaja con la bola recta.": "It matches your straight ball.",
+    "Encaja con la bola a la derecha.": "That explains the ball going right.",
+    "Encaja con la bola a la izquierda.": "That explains the ball going left.",
+    "Encaja con la bola por el suelo.": "That explains the ball running along the ground.",
+    "Encaja con la bola al cielo.": "That explains the ballooning ball.",
+    "Empieza por aquí.": "Start here.",
+    "En {n} de {n}.": "In {0} of {1}.",
+    "En {n} de {n} swings.": "In {0} of {1} swings.",
+    "Qué practicar": "What to practice",
+    "Subes en {} s y bajas en {} s.": "{0} s back, {1} s down.",
+    "Subes en {} s y bajas en {} s": "{0} s back, {1} s down",
+    "Subes en {} s y bajas en {} s: subes con prisa": "{0} s back, {1} s down: you rush the backswing",
+    "Subes en {} s y bajas en {} s: cambia de un swing a otro": "{0} s back, {1} s down: it changes from swing to swing",
+    "Los buenos jugadores tardan en subir unas tres veces lo que tardan en bajar.": "Good players take about three times as long going back as coming down.",
+    "Unas veces subes rápido y otras despacio.": "Sometimes you go back fast, sometimes slowly.",
+    "Además te acercas a la bola: es la misma causa, te enderezas antes de pegar.": "You also move toward the ball: same cause, you straighten up before impact.",
+    "Tu ritmo es constante: subes en {} s y bajas en {} s.": "Your tempo is steady: {0} s back, {1} s down.",
+    "Mantienes la altura mientras subes el palo.": "You keep your height on the backswing.",
+    "No te levantas antes del golpe.": "You don't stand up before impact.",
+    "Hoy {} en {n} de {n}. La próxima vez lo compararé con hoy.": "Today {0} in {1} of {2}. Next time I'll compare it with today.",
+    "La vez anterior {} en {n} de {n}. Hoy, en {n} de {n}.": "Last time {0} in {1} of {2}. Today, in {3} of {4}.",
+    "La vez anterior esto no se repetía. Hoy {} en {n} de {n}.": "Last time this wasn't repeating. Today {0} in {1} of {2}.",
+    "había algo que se repetía": "something was repeating",
+    "La vez anterior {}. Hoy no se repite nada.": "Last time {0}. Today nothing is repeating.",
+    "De media tu cabeza se sale de su altura unos {n} cm.": "On average your head moves about {0} cm from its height.",
+    "Frente a la vez anterior": "Compared with last time",
+    "Hace falta grabarte de frente": "Needs a face-on video",
+    "Hace falta grabarte desde atrás": "Needs a video from behind",
+    "Bien en los {n}": "Good in all {0}",
+    "Giro de hombros": "Shoulder turn",
+    "Corto en {n} de {n}": "Short in {0} of {1}",
+    "Suficiente en los {n}": "Enough in all {0}",
+    "{} (estimación)": "{0} (estimate)",
+    "Postura al colocarte": "Posture at address",
+    "Bien: espalda inclinada {n}°": "Good: back tilted {0}°",
+    "Ritmo": "Tempo",
+    "Lo que he mirado": "What I looked at",
+    "Cabeza al subir el palo": "Head on the backswing",
+    "Cabeza en el golpe": "Head at impact",
+    "Cadera hacia la bola": "Hips toward the ball",
+    "Cadera al subir el palo": "Hips on the backswing",
+    "Cadera en el golpe": "Hips at impact",
+    "Grábate también desde atrás para que mire tu postura y si te acercas a la bola.": "Film from behind too, so I can check your posture and whether you move toward the ball.",
+    "Grábate también de frente para que mire la cadera a los lados y el giro.": "Film face-on too, so I can check your hip sway and your turn.",
+    "Todavía no sé mirar cómo coges el palo ni el palo.": "I can't read your grip or the club yet.",
+    "Hoja para tu profesor": "Sheet for your coach",
+    "Todo lo de hoy en una pantalla, para enseñársela o enviársela.": "All of today on one screen, to show or send to your coach.",
+    "¿Tienes profesor?": "Do you have a coach?",
+    "Si tienes, te preparo una hoja con lo de hoy para enseñársela en clase.": "If you do, I'll put together a sheet of today's work to show them at your lesson.",
+    "Sí": "Yes", "No": "No",
+    "El ejercicio": "The drill",
+    "Cómo va": "How it's going",
+    "Empezar": "Start",
+    "Ahora no": "Not now",
+    "Volver": "Back",
+    "Cerrar": "Close",
+    "Hecho": "Done",
+
+    // ---------- bloque guiado ----------
+    "sin levantarte": "without standing up",
+    "sin bajar la cabeza": "without dropping your head",
+    "sin irte atrás": "without swaying back",
+    "pasando el peso al pie izquierdo": "with your weight onto your left foot",
+    "dejando sitio a las manos": "giving your hands room",
+    "con buena postura": "with good posture",
+    "subiendo sin prisa": "with an unhurried backswing",
+    "Te has levantado": "You stood up",
+    "Has bajado": "You dropped",
+    "Te has ido atrás": "You swayed back",
+    "Te has quedado atrás": "You hung back",
+    "Te has acercado": "You moved toward it",
+    "Revisa la postura": "Check your posture",
+    "Con prisa": "Rushed",
+    "{} · {n} de {n}": "{0} · {1} of {2}",
+    "Bloque guiado · {n} bolas": "Guided block · {0} balls",
+    "quedan {n}": "{0} to go",
+    "Deja el móvil donde estaba. En cada swing miro solo esto: dos pitidos agudos si sale bien, uno grave si no. Al final te digo cuántos de {n}.": "Leave the phone where it was. On every swing I only watch this: two high beeps if it's good, one low beep if not. At the end I'll tell you how many out of {0}.",
+    "Para esto, pon el móvil de frente a ti.": "For this one, put the phone in front of you.",
+    "Para esto, pon el móvil detrás de ti, mirando hacia el objetivo.": "For this one, put the phone behind you, looking at the target.",
+    "Empezar · {n} bolas": "Start · {0} balls",
+    "Bloque": "Block",
+    "Bloque · {}": "Block · {0}",
+    "Es la primera vez que lo mido.": "This is the first time I've measured it.",
+    "Antes del bloque, {n} de {n}.": "Before the block, {0} of {1}.",
+    "Lo estás consiguiendo.": "You're getting it.",
+    "Hoy ha costado más: es normal al pensar en algo nuevo.": "It was harder today: that's normal when you're thinking about something new.",
+    "Sigue igual: dale otra tanda.": "About the same: give it another round.",
+    "Siguiente: {}": "Next: {0}",
+    "Otras {n}": "{0} more",
+    "Terminar": "Finish",
+    "Tu mejor swing del bloque": "Your best swing of the block",
+    "El swing clave de esa sesión": "The key swing of that session",
+
+    // ---------- hoja del profesor ----------
+    "Lo que dice tu profesor": "What your coach says",
+    "Apunta aquí lo que te diga. Será el tema de tu próxima sesión.": "Note down what they tell you. It'll be the focus of your next session.",
+    "Enviar a mi profesor": "Send to my coach",
+    "Guardar y volver": "Save and go back",
+    "Hoja para la clase": "Lesson sheet",
+    "Sesión del {}": "Session on {0}",
+    "{n} {} · vista {}": "{0} {1} · {2} view",
+    "de frente": "face-on", "desde atrás": "from behind", "de lado": "down-the-line",
+    "Qué vio Baffy": "What Baffy saw",
+    "Baffy mide la altura de la cabeza y el ritmo; de frente, la cadera a los lados y el giro de hombros; desde atrás, la postura al colocarse y si la cadera se acerca a la bola. Las medidas son aproximadas.": "Baffy measures head height and tempo; face-on, hip sway and shoulder turn; from behind, posture at address and whether the hips move toward the ball. Measurements are approximate.",
+    "Cómo salió la bola": "How the ball flew",
+    "Qué se practicó": "What was practiced",
+    "Media: sube {n} cm": "Average: up {0} cm",
+    "Media: baja {n} cm": "Average: down {0} cm",
+    "Media: {n} cm hacia atrás": "Average: {0} cm back",
+    "La cadera no pasa de donde empezó": "The hips don't get past where they started",
+    "Media: la cadera se acerca {n} cm a la bola en el golpe": "Average: the hips move {0} cm toward the ball at impact",
+    "Inclinación media del tronco: {n}° (referencia 35-45°)": "Average spine tilt: {0}° (reference 35-45°)",
+    "Arriba los hombros miden el {n} % de su ancho inicial (medida aproximada)": "At the top the shoulders measure {0}% of their starting width (approximate)",
+    "Subida {} s, bajada {} s, relación {} a 1. La subida varía un {n} % entre swings.": "Backswing {0} s, downswing {1} s, ratio {2} to 1. The backswing varies {3}% between swings.",
+    "También se acerca a la bola (early extension).": "Also moves toward the ball (early extension).",
+    "En {n} de {n} swings. {}.": "In {0} of {1} swings. {2}.",
+    "En {n} de {n} swings. {}. {}": "In {0} of {1} swings. {2}. {3}",
+    "Imagen: swing {n}.": "Image: swing {0}.",
+    "Bloque {n} ({n} swings): {}.": "Block {0} ({1} swings): {2}.",
+    "Sin respuesta.": "No answer.",
+    "{} bolas, {n} bien (antes del bloque, {n} de {n}).": "{0} balls, {1} good (before the block, {2} of {3}).",
+    "{n} bolas, {n} bien (antes del bloque, {n} de {n}). {}": "{0} balls, {1} good (before the block, {2} of {3}). {4}",
+    "Nada que se repita en más de la mitad de los swings.": "Nothing repeats in more than half the swings.",
+    "Con menos de {n} swings Baffy no afirma nada.": "With fewer than {0} swings Baffy doesn't conclude anything.",
+    "Ningún ejercicio elegido.": "No drill chosen.",
+    "Primera sesión guardada.": "First session saved.",
+    "Mi sesión de Baffy": "My Baffy session",
+    "BAFFY · HOJA PARA LA CLASE": "BAFFY · LESSON SHEET",
+    "LO QUE DICE MI PROFESOR": "WHAT MY COACH SAYS",
+    "Medidas aproximadas tomadas con la cámara del móvil.": "Approximate measurements taken with a phone camera.",
+    "upright posture at address": "upright posture at address",
+
+    // ---------- conversación ----------
+    "Menú": "Menu",
+    "Nueva conversación": "New conversation",
+    "Dictar": "Dictate",
+    "Enviar": "Send",
+    "Menú de Baffy": "Baffy menu",
+    "Tu plan": "Your plan",
+    "Tu semana": "Your week",
+    "Tu mes": "Your month",
+    "A dónde puedes llegar": "How far you can go",
+    "Ajustes": "Settings",
+    "Leer las respuestas en voz alta": "Read replies out loud",
+    "Volver al inicio": "Back to home",
+    "Volver a la conversación": "Back to the conversation",
+    "Mensaje": "Message",
+    "¿Cómo ves mi swing?": "How's my swing looking?",
+    "¿Qué trabajo esta semana?": "What should I work on this week?",
+    "¿A qué hándicap puedo llegar?": "What handicap could I get to?",
+    "Prepárame la semana": "Plan my week",
+    "Prepárame el mes": "Plan my month",
+    "{}, en tu plan": "{0}, in your plan",
+    ", en tu plan": ", in your plan",
+    "Ver": "View",
+    "Pídeselo a Baffy": "Ask Baffy for it",
+    "{} · {n} bolas": "{0} · {1} balls",
+    "{n} bolas · {n} min": "{0} balls · {1} min",
+    "Piensa en: {}": "Think about: {0}",
+    "Es una estimación, no una promesa. La revisamos cada mes.": "It's an estimate, not a promise. We'll review it every month.",
+    "Cambiarlo hablando con Baffy": "Change it by talking to Baffy",
+    "¿Qué trabajamos hoy, {}?": "What are we working on today, {0}?",
+    "¿Qué trabajamos hoy?": "What are we working on today?",
+    "hándicap {}": "handicap {0}",
+    "{n} de 14 palos": "{0} of 14 clubs",
+    "Algo ha fallado. Prueba otra vez.": "Something went wrong. Try again.",
+    "Todavía no estoy conectado para contestar. Falta muy poco.": "I'm not connected to reply yet. Almost there.",
+    "No he podido conectar. Mira si tienes cobertura y prueba otra vez.": "I couldn't connect. Check your signal and try again.",
+    "De eso no puedo hablar. ¿Volvemos a tu golf?": "I can't talk about that. Shall we get back to your golf?",
+    "Hay mucha gente preguntando ahora mismo. Prueba en un minuto.": "Lots of people are asking right now. Try again in a minute.",
+    "Baffy no puede contestar: la clave no es válida.": "Baffy can't reply right now. Please try again later.",
+    "No he podido conectar. Prueba otra vez.": "I couldn't connect. Try again.",
+    "Algo ha fallado al contestar. Prueba otra vez.": "Something went wrong with the reply. Try again.",
+    "Baffy todavía no tiene la clave para contestar.": "Baffy can't reply yet. Almost there.",
+    "La conversación es demasiado larga. Empieza una nueva.": "This conversation is too long. Start a new one.",
+    "El mensaje es demasiado largo.": "That message is too long.",
+
+    // ---------- el swing bien hecho ----------
+    "El swing bien hecho": "A good swing",
+    "Velocidad": "Speed",
+    "Normal": "Normal", "Lento": "Slow", "Muy lento": "Very slow",
+    "Driver, de frente": "Driver, face-on",
+    "Fíjate en tres cosas: los hombros giran hasta dar la espalda al objetivo, las manos llegan al golpe por delante de la bola y acaba de pie, en equilibrio, mirando al objetivo.": "Watch three things: the shoulders turn until the back faces the target, the hands arrive at impact ahead of the ball, and the finish is tall and balanced, facing the target.",
+    "Pronto: desde atrás y con hierro.": "Coming soon: from behind and with an iron.",
+
+    // ---------- perfil ----------
+    "Perfil": "Profile",
+    "Editar": "Edit",
+    "Tu ficha de socio": "Your member card",
+    "Tus datos": "Your details",
+    "Nombre": "First name",
+    "Apellidos": "Last name",
+    "Correo": "Email",
+    "Teléfono": "Phone",
+    "Quiero recibir por correo novedades y consejos de Baffy.": "Send me Baffy news and tips by email.",
+    "Tu golf. Todo esto es opcional y puedes rellenarlo cuando quieras.": "Your golf. All of this is optional and you can fill it in whenever you like.",
+    "Tu club": "Your club",
+    "Hándicap de tu licencia": "Your official handicap",
+    "Por ejemplo, 36": "For example, 36",
+    "Por ejemplo, 28": "For example, 28",
+    "Si no lo sabes,": "If you don't know it,",
+    "míralo en la federación": "look it up with your federation",
+    "con tu nombre.": "using your name.",
+    "Si tienes profesor, ¿qué hándicap dice que juegas?": "If you have a coach, what handicap do they say you play to?",
+    "Día de clase": "Lesson day",
+    "No tengo clase fija": "No regular lesson",
+    "Lunes": "Monday", "Martes": "Tuesday", "Miércoles": "Wednesday", "Jueves": "Thursday", "Viernes": "Friday", "Sábado": "Saturday", "Domingo": "Sunday",
+    "Guardar": "Save",
+    "¿Tienes hándicap?": "Do you have a handicap?",
+    "Es el número de tu licencia de golf. Si acabas de empezar, puede que aún no lo tengas.": "It's your official handicap. If you've just started, you may not have one yet.",
+    "Sí, lo sé": "Yes, I know it",
+    "Sí, pero no sé cuál es": "Yes, but I don't know it",
+    "Todavía no": "Not yet",
+    "Tu hándicap": "Your handicap",
+    "Mirarlo en la federación": "Look it up with my federation",
+    "La federación te lo dice con tu nombre y tus apellidos. Míralo y escríbelo aquí.": "Your golf federation can tell you with your full name. Look it up and enter it here.",
+    "El que pone en tu licencia.": "The one on your official record.",
+    "Escribe un número, por ejemplo 36 o 28,4.": "Enter a number, for example 36 or 28.4.",
+    "Socio": "Member",
+    "Socio fundador": "Founding member",
+    "Socio n.º {}": "Member No. {0}",
+    "Socio fundador n.º {}": "Founding member No. {0}",
+    "SOCIO N.º {}": "MEMBER NO. {0}",
+    "SOCIO FUNDADOR N.º {}": "FOUNDING MEMBER NO. {0}",
+    "Ficha de socio": "Member card",
+    "FICHA DE SOCIO": "MEMBER CARD",
+    "Tu nombre": "Your name",
+    "Desde {}": "Since {0}",
+    "{} · Desde {}": "{0} · Since {1}",
+    "Tu licencia dice": "Your handicap says",
+    "Tu swing juega como un": "Your swing plays like a",
+    "Tienes {n} golpes esperándote en el campo.": "You have {0} shots waiting for you on the course.",
+    "Aún no tienes hándicap.": "You don't have a handicap yet.",
+    "Cuando lo tengas, añádelo aquí.": "When you get one, add it here.",
+    "Añade el hándicap de tu licencia": "Add your official handicap",
+    "para ver tus dos números.": "to see your two numbers.",
+    "El segundo número aparece cuando superes tu primer problema.": "The second number appears once you've fixed your first problem.",
+    "Llevas {n} semanas sin practicar y tu swing empieza a notarlo.": "You haven't practiced in {0} weeks and your swing is starting to feel it.",
+    "Llevas tres semanas sin practicar. Tu {} empieza a peligrar.": "Three weeks without practice. Your {0} is starting to slip.",
+    "Compartir mi ficha": "Share my card",
+    "Sesión": "Session", "Sesiones": "Sessions",
+    "Localizados": "Found", "Superados": "Fixed",
+    "Tu bolsa": "Your bag",
+    "{n} de 14": "{0} of 14",
+    "{n} puntos.": "{0} points.",
+    "+{n} puntos": "+{0} points",
+    "Te faltan {n} puntos para el {}.": "{0} points to go for the {1}.",
+    "Para el {} te falta superar un problema.": "To earn the {0}, fix one more problem.",
+    "Para el {} te falta superar {n} problemas.": "To earn the {0}, fix {1} more problems.",
+    "{n} problemas": "{0} problems",
+    "Tienes la bolsa completa.": "Your bag is full.",
+    "Se ganan practicando y mejorando, y nunca se pierden.": "You earn them by practicing and improving, and you never lose them.",
+    "Tus problemas": "Your problems",
+    "Visto": "Spotted",
+    "Trabajándolo": "Working on it",
+    "Mejorando": "Improving",
+    "Superado. Lo sigo vigilando": "Fixed. I'm still keeping an eye on it",
+    "Ha vuelto": "It's back",
+    "Todavía no he visto nada que se repita. Con cinco swings o más en una sesión te lo digo.": "I haven't seen anything repeat yet. With five or more swings in a session I'll tell you.",
+    "Graba tu primera sesión y aquí aparecerá lo que vea.": "Record your first session and what I see will show up here.",
+    "Tus invitaciones": "Your invitations",
+    "{n} por repartir": "{0} to give",
+    "Usada": "Used",
+    "Copiada": "Copied",
+    "Cada una sirve para una persona, que entra como invitada por el socio n.º {}.": "Each one is for one person, who joins as a guest of member No. {0}.",
+    "Tus sesiones": "Your sessions",
+    "{} · {n} swings ›": "{0} · {1} swings ›",
+    "Tus hitos": "Your milestones",
+    "Aquí se quedan, con su fecha, los días que recordarás.": "The days you'll remember stay here, with their dates.",
+    "Tu cuenta": "Your account",
+    "Entrar en otro dispositivo": "Sign in on another device",
+    "Idioma": "Language",
+    "Tu swing, en 8 medidas": "Your swing, in 8 measurements",
+    "8 medidas": "8 measurements",
+    "Estimación": "Estimate",
+    "Grábate de frente": "Film yourself face-on",
+    "Grábate desde atrás": "Film yourself from behind",
+    "Ha salido en {n} sesión · visto por primera vez el {}": "Showed up in {0} session · first seen on {1}",
+    "Ha salido en {n} sesiones · visto por primera vez el {}": "Showed up in {0} sessions · first seen on {1}",
+    "Tu primer swing grabado": "Your first recorded swing",
+    "Tu primera sesión completa": "Your first full session",
+    "Primer problema localizado": "First problem found",
+    "Primer problema superado: {}": "First problem fixed: {0}",
+    "Cuatro semanas seguidas practicando": "Four weeks in a row practicing",
+    "{} en la bolsa": "{0} in the bag",
+    "Palo nuevo: {}": "New club: {0}",
+    "Palo {n} de 14": "Club {0} of 14",
+    "Palo nuevo · {n} de 14": "New club · {0} of 14",
+    "A la bolsa": "Into the bag",
+    ", por ganar": ", still to earn",
+    "{}, por ganar": "{0}, still to earn",
+    "frente y atrás": "face-on and from behind",
+    "sesión": "session",
+
+    // ---------- los palos ----------
+    "El palo con el que se termina cada hoyo. Por eso es el primero: todo empieza sabiendo acabar.": "The club that finishes every hole. That's why it comes first: it all starts with knowing how to finish.",
+    "El hierro más abierto de la bolsa antigua. Era el de los apuros: arena, hierba alta y malos sitios.": "The most lofted iron in the old bag. The one for trouble: sand, long grass and bad lies.",
+    "A medio camino entre el mashie y el niblick. Para los golpes altos cerca del green.": "Halfway between the mashie and the niblick. For high shots near the green.",
+    "El hierro de aproximación de hace un siglo. Con él se buscaba la bandera.": "The approach iron of a century ago. The one you went flag-hunting with.",
+    "Un mashie de cara más honda, pensado para sacar la bola de sitios cerrados.": "A mashie with a deeper face, made for getting the ball out of tight spots.",
+    "Un mashie más largo y con menos apertura, para llegar al green desde lejos.": "A longer mashie with less loft, for reaching the green from far out.",
+    "El hierro medio, para los golpes largos desde la calle.": "The middle iron, for long shots from the fairway.",
+    "Mango corto y poca apertura. Servía para golpes bajos que ruedan hasta la bandera.": "Short shaft, little loft. Made for low shots that run up to the flag.",
+    "Hoja larga y estrecha, casi sin apertura. Uno de los hierros más difíciles de pegar bien.": "A long, narrow blade with almost no loft. One of the hardest irons to strike well.",
+    "Un hierro largo y recto para salir desde el tee.": "A long, straight-faced iron for hitting off the tee.",
+    "Una madera de cara abierta. La llamaban cuchara por la forma curva de su cara.": "A lofted wood. They called it a spoon for the curved shape of its face.",
+    "Una madera con una placa de latón en la suela para pegar desde suelo duro. De ahí su nombre.": "A wood with a brass plate on the sole for hitting off hard ground. Hence the name.",
+    "Antes se llamaba play club. El palo más largo, el del primer golpe.": "It used to be called the play club. The longest club, the one for the first shot.",
+    "Una madera corta y abierta para acercarse al green. Su nombre viene de «baff», rozar el suelo al pegar. Es el palo que da nombre a todo esto.": "A short, lofted wood for approaching the green. Its name comes from \"baff\", brushing the ground as you strike. It's the club that gave all this its name.",
+
+    // ---------- antes y después ----------
+    "Subía la cabeza.": "My head came up.",
+    "Bajaba la cabeza.": "My head dropped.",
+    "Me colocaba muy de pie.": "I stood too upright.",
+    "Me colocaba muy agachado.": "I bent over too much.",
+    "Me iba hacia atrás al subir.": "I swayed back on the backswing.",
+    "Me acercaba a la bola.": "I moved toward the ball.",
+    "Me quedaba atrás.": "I hung back.",
+    "Giraba poco los hombros.": "My shoulder turn was short.",
+    "Ya no.": "Not anymore.",
+    "ANTES · {}": "BEFORE · {0}",
+    "HOY · {}": "TODAY · {0}",
+    "Antes y después": "Before and after",
+    "Has superado un problema. Ver tu antes y después": "You've fixed a problem. See your before and after",
+    "Compartir vídeo": "Share video",
+
+    // ---------- la ficha para compartir ----------
+    "Desliza para elegir el diseño": "Swipe to choose a design",
+    "Guardar imagen": "Save image",
+    "Compartir": "Share",
+    "Clásica": "Classic", "Dos números": "Two numbers", "La bolsa": "The bag", "Carné de socio": "Member card",
+    "Socio de Baffy": "Baffy member",
+    "Con Baffy desde {}": "With Baffy since {0}",
+    "MI LICENCIA DICE": "MY HANDICAP SAYS",
+    "MI SWING DICE": "MY SWING SAYS",
+    "SESIÓN CON BAFFY": "SESSION WITH BAFFY",
+    "SESIONES CON BAFFY": "SESSIONS WITH BAFFY",
+    "PROBLEMA SUPERADO": "PROBLEM FIXED",
+    "PROBLEMAS SUPERADOS": "PROBLEMS FIXED",
+    "PALOS EN MI BOLSA": "CLUBS IN MY BAG",
+    "{n} PUNTOS": "{0} POINTS",
+    "DESDE {}": "SINCE {0}",
+    "LICENCIA": "HANDICAP", "SWING": "SWING", "PALOS": "CLUBS", "SESIÓN": "SESSION", "SESIONES": "SESSIONS", "SUPERADOS": "FIXED",
+    "Baffy · mi profesor de golf": "Baffy · my golf coach",
+    "Mi licencia": "My handicap",
+    "dice {}.": "says {0}.",
+    "Mi swing": "My swing",
+    "{n} sesión.": "{0} session.",
+    "{n} sesiones.": "{0} sessions.",
+    "{n} problema": "{0} problem",
+    "localizado.": "found.", "localizados.": "found.",
+    "{n} superado.": "{0} fixed.", "{n} superados.": "{0} fixed.",
+    "{n} DE 14 PALOS EN LA BOLSA": "{0} OF 14 CLUBS IN THE BAG",
+
+    // ---------- entrada, invitación y cuenta ----------
+    "Se entra por invitación de un socio.": "Membership is by invitation from a member.",
+    "Tengo una invitación": "I have an invitation",
+    "Ya soy socio": "I'm already a member",
+    "¿No tienes invitación? Pídesela a un socio de Baffy.": "No invitation? Ask a Baffy member for one.",
+    "Tu invitación": "Your invitation",
+    "Escribe el código que te ha enviado un socio.": "Enter the code a member sent you.",
+    "Código": "Code",
+    "Pegar": "Paste",
+    "Continuar": "Continue",
+    "Entra en tu ficha": "Sign in to your card",
+    "Escribe el correo con el que te hiciste socio y te mando un código.": "Enter the email you joined with and I'll send you a code.",
+    "Enviarme el código": "Send me the code",
+    "Tengo un código de otro dispositivo": "I have a code from another device",
+    "Mira tu correo": "Check your email",
+    "Entrar": "Sign in",
+    "Enviar otro código": "Send another code",
+    "Crea tu ficha": "Create your card",
+    "Cuatro datos y estás dentro.": "Four details and you're in.",
+    "Te invita el socio n.º {}. Cuatro datos y estás dentro.": "Member No. {0} is inviting you. Four details and you're in.",
+    "Baffy guarda estos datos para tu ficha de socio y para que puedas entrar con tu correo. Puedes pedir que se borren cuando quieras.": "Baffy keeps these details for your member card and so you can sign in with your email. You can ask for them to be deleted at any time.",
+    "Si {} es el correo de un socio, acabo de enviarle un código de seis cifras. Caduca en diez minutos.": "If {0} belongs to a member, I've just sent a six-digit code to it. It expires in ten minutes.",
+    "Código de otro dispositivo": "Code from another device",
+    "En el móvil donde ya tienes Baffy, abre Perfil y toca «Entrar en otro dispositivo». Escribe aquí el código que te da.": "On the phone where you already have Baffy, open Profile and tap \"Sign in on another device\". Enter the code it gives you here.",
+    "Revisa el correo.": "Check the email address.",
+    "Revisa el teléfono.": "Check the phone number.",
+    "Escribe tu nombre y tus apellidos.": "Enter your first and last name.",
+    "La entrada por correo estará lista muy pronto. Mientras, usa un código de otro dispositivo.": "Email sign-in will be ready very soon. In the meantime, use a code from another device.",
+    "Acabo de enviarte uno. Espera un minuto antes de pedir otro.": "I've just sent you one. Wait a minute before asking for another.",
+    "No he podido enviar el correo. Prueba otra vez en un momento.": "I couldn't send the email. Try again in a moment.",
+    "No he podido conectar. Comprueba que tienes internet y prueba otra vez.": "I couldn't connect. Check your internet connection and try again.",
+    "Ese código no vale o ha caducado. Revisa el correo o pide otro.": "That code isn't valid or has expired. Check your email or ask for another.",
+    "Ese código no vale o ha caducado. Pide uno nuevo en tu otro dispositivo.": "That code isn't valid or has expired. Get a new one on your other device.",
+    "Esa invitación ya la ha usado otra persona. Pide otra a quien te invitó.": "Someone else has already used that invitation. Ask the person who invited you for another.",
+    "No encuentro esa invitación. Revisa el código.": "I can't find that invitation. Check the code.",
+    "Bienvenido a Baffy": "Welcome to Baffy",
+    "Ese número ya es tuyo y no cambia. Tienes diez invitaciones para repartir: están en tu perfil.": "That number is yours now and it won't change. You have ten invitations to give out: they're in your profile.",
+    "Preparando tu código…": "Preparing your code…",
+    "En el otro dispositivo abre Baffy, toca «Ya soy socio» y escribe este código. Vale una vez y caduca en diez minutos.": "On the other device, open Baffy, tap \"I'm already a member\" and enter this code. It works once and expires in ten minutes.",
+    "Te invito a Baffy, mi profesor de golf para los días que practico solo. Se entra con invitación de un socio. Soy el n.º {} y esta es una de mis diez: {}": "I'm inviting you to Baffy, my golf coach for the days I practice alone. It's invitation only. I'm member No. {0} and this is one of my ten: {1}",
+  };
+
+  // ---------- el motor ----------
+  const norm = (s) => String(s).replace(/\s+/g, " ").trim();
+  const EXACT = new Map(), PATS = [];
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const [k, v] of Object.entries(EN)) {
+    if (!/\{n?\}/.test(k)) { EXACT.set(norm(k), v); continue; }
+    const types = [];
+    const re = new RegExp("^" + norm(k).split(/(\{n?\})/).map((p) => (p === "{}" ? (types.push("s"), "(.+?)") : p === "{n}" ? (types.push("n"), "([-+]?\\d+(?:[.,]\\d+)?)") : esc(p))).join("") + "$");
+    PATS.push({ re, out: v, types, weight: k.replace(/\{n?\}/g, "").length });
+  }
+  PATS.sort((a, b) => b.weight - a.weight);
+  const UPPER = new Map(); for (const [k, v] of EXACT) if (k !== k.toUpperCase()) UPPER.set(k.toUpperCase(), v.toUpperCase());
+  const dec = (s) => s.replace(/(\d),(\d)/g, "$1.$2");
+  const lowerFirst = (s) => (/^(I\b|I'|[A-Z]{2})/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+  // Los textos de un zurdo vienen con derecho e izquierdo cambiados (app.js, lr()): se traducen como los de un diestro y se vuelven a cambiar.
+  const swapES = (s) => s.replace(/derech([oa])|izquierd([oa])/g, (w, a, b) => (a ? "izquierd" + a : "derech" + b));
+  const swapEN = (s) => s.replace(/\b(left|right)\b/g, (w) => (w === "left" ? "right" : "left"));
+  const memo = new Map();
+  function tr(raw, d = 0, noSwap = false) {
+    if (raw == null) return null;
+    const s = norm(raw);
+    if (!s || !/[a-zA-ZÀ-ÿ]/.test(s) || d > 8) return null;
+    const key = noSwap ? "\u0001" + s : s;
+    if (memo.has(key)) return memo.get(key);
+    memo.set(key, null); // evita bucles
+    const r = core(s, d, noSwap);
+    memo.set(key, r);
+    if (memo.size > 5000) memo.clear();
+    return r;
+  }
+  function piece(p, type, d) {
+    if (type === "n") return dec(p);
+    const t = tr(p, d + 1);
+    return t != null ? t : dec(p);
+  }
+  function core(s, d, noSwap) {
+    if (EXACT.has(s)) return EXACT.get(s);
+    for (const p of PATS) {
+      const m = p.re.exec(s);
+      if (m) return p.out.replace(/\{(\d)\}/g, (_, i) => piece(m[+i + 1], p.types[+i], d));
+    }
+    let m;
+    // Separadores delante (" · zoom", ": subes...") y puntuación detrás ("Quédate abajo.").
+    if ((m = /^([·:,;(\s]+)(.+)$/.exec(s))) { const t = tr(m[2], d + 1, noSwap); if (t != null) return m[1] + t; }
+    if ((m = /^(.+?)([.:,;…)]+)$/.exec(s))) { const t = tr(m[1], d + 1, noSwap); if (t != null) return t + m[2]; }
+    // En minúscula dentro de una frase ("he visto que subes la cabeza").
+    if (/^[a-zñáéíóú]/.test(s)) { const t = tr(s.charAt(0).toUpperCase() + s.slice(1), d + 1, noSwap); if (t != null) return lowerFirst(t); }
+    // En mayúsculas (lienzos).
+    if (s === s.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{3}/.test(s)) {
+      if (UPPER.has(s)) return UPPER.get(s);
+      const low = s.toLowerCase(), t = tr(low.charAt(0).toUpperCase() + low.slice(1), d + 1, noSwap);
+      if (t != null) return t.toUpperCase();
+    }
+    if (!noSwap && /derech|izquierd/.test(s)) { const t = tr(swapES(s), d + 1, true); if (t != null) return swapEN(t); }
+    // Por partes: " · " y luego frases.
+    for (const split of [/ · /, /(?<=[.!?»])\s+(?=[A-ZÁÉÍÓÚÑ¿¡«])/]) {
+      const parts = s.split(split);
+      if (parts.length < 2) continue;
+      const out = parts.map((p) => tr(p, d + 1, noSwap));
+      if (out.some((x) => x != null)) return parts.map((p, i) => (out[i] != null ? out[i] : p)).join(split.source === " · " ? " · " : " ");
+    }
+    return null;
+  }
+  const tx = (s) => { if (typeof s !== "string") return s; const t = tr(s); if (t == null) return s; const lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0]; return lead + t + trail; };
+  window.BaffyT = tx;
+  window.BaffyTr = tr; // para las pruebas: null si no hay traducción
+  // Textos que se han quedado en español (en la página y en los lienzos dibujados hasta ahora).
+  const SPANISH = /[áéíóúñ¿¡]|\b(el|la|los|las|de|del|tu|tus|en|que|con|por|para|sin|una?|te|se|has|hay|muy|más|aquí|hoy|swings? de)\b/i;
+  const canvasMiss = new Set();
+  const looksES = (s) => SPANISH.test(s) && tr(s) == null && !/^[\d\s.,:+\-·%°/()]*$/.test(s);
+  window.BaffyMissing = () => {
+    const out = new Set(canvasMiss);
+    const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n = it.nextNode(); n; n = it.nextNode()) {
+      if (n.nodeType === 3) { const v = norm(n.nodeValue); if (v && !off(n.parentElement) && looksES(v)) out.add(v); }
+      else if (!n.closest('[translate="no"]')) for (const a of ATTRS) { const v = n.getAttribute(a); if (v && looksES(v)) out.add("[" + a + "] " + v); }
+    }
+    return [...out];
+  };
+
+  // ---------- la página ----------
+  const ATTRS = ["aria-label", "placeholder", "title", "alt"];
+  const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "CODE", "NOSCRIPT"]);
+  const off = (el) => !el || SKIP.has(el.tagName) || (el.closest && el.closest('[translate="no"]'));
+  function doText(n) {
+    const v = n.nodeValue; if (!v || !v.trim() || off(n.parentElement)) return;
+    const t = tx(v); if (t !== v) n.nodeValue = t;
+  }
+  function doEl(el) {
+    if (el.closest && el.closest('[translate="no"]')) return; // los atributos de un textarea o un input sí se traducen (placeholder)
+    for (const a of ATTRS) { const v = el.getAttribute(a); if (v) { const t = tx(v); if (t !== v) el.setAttribute(a, t); } }
+    if (el.tagName === "INPUT" && (el.type === "button" || el.type === "submit") && el.value) { const t = tx(el.value); if (t !== el.value) el.value = t; }
+  }
+  function walk(root) {
+    if (root.nodeType === 3) return doText(root);
+    if (root.nodeType !== 1) return;
+    doEl(root);
+    const it = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = it.nextNode(); n; n = it.nextNode()) n.nodeType === 3 ? doText(n) : doEl(n);
+  }
+  const mo = new MutationObserver((recs) => {
+    for (const r of recs) {
+      if (r.type === "childList") r.addedNodes.forEach(walk);
+      else if (r.type === "characterData") doText(r.target);
+      else if (r.type === "attributes") doEl(r.target);
+    }
+  });
+  // La página se esconde hasta que está traducida, para que no se vea el español un instante.
+  const hide = document.createElement("style"); hide.textContent = "body{visibility:hidden}"; document.head.appendChild(hide);
+  mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  document.addEventListener("DOMContentLoaded", () => { walk(document.body); paintSwitches(); hide.remove(); });
+  new MutationObserver(() => paintSwitches()).observe(document.documentElement, { childList: true, subtree: true });
+  setTimeout(() => hide.remove(), 3000); // por si acaso
+
+  // ---------- fuera de la página ----------
+  // Fechas: "es-ES" pasa al inglés.
+  const fixLoc = (l) => (l == null || /^es\b/i.test(String(l)) ? LOCALE : l);
+  for (const f of ["toLocaleDateString", "toLocaleString", "toLocaleTimeString"]) {
+    const orig = Date.prototype[f];
+    Date.prototype[f] = function (l, o) { return orig.call(this, fixLoc(l), o); };
+  }
+  // Lienzos: hoja del profesor, ficha, antes y después, etiquetas sobre las imágenes.
+  const C2D = window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype;
+  if (C2D) for (const f of ["fillText", "strokeText", "measureText"]) {
+    const orig = C2D[f];
+    C2D[f] = function (t, ...rest) {
+      if (typeof t !== "string") return orig.call(this, t, ...rest);
+      const o = tx(t); if (o === t && f === "fillText" && looksES(norm(t)) && canvasMiss.size < 200) canvasMiss.add("[lienzo] " + norm(t));
+      return orig.call(this, o, ...rest);
+    };
+  }
+  // Compartir y copiar (la invitación por WhatsApp, la hoja, la ficha).
+  if (navigator.share) {
+    const orig = navigator.share.bind(navigator);
+    navigator.share = (d) => orig(d ? { ...d, ...(d.text ? { text: tx(d.text) } : {}), ...(d.title ? { title: tx(d.title) } : {}) } : d);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    const orig = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = (t) => orig(tx(t));
+  }
+  for (const f of ["alert", "confirm"]) { const orig = window[f]; if (orig) window[f] = (m) => orig.call(window, tx(m)); }
+})();

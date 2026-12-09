@@ -2,7 +2,7 @@
 // habla con Claude y devuelve la respuesta poco a poco (SSE).
 // Sin dependencias de Deno aquí, para poder probarlo también con Node.
 import Anthropic from "@anthropic-ai/sdk";
-import { BAFFY, catalogo, fichaJugador, type Contexto } from "./prompt.ts";
+import { BAFFY, catalogo, fichaJugador, idioma, type Contexto } from "./prompt.ts";
 
 const MODEL = "claude-opus-5-5";
 const MAX_MENSAJES = 40, MAX_LETRAS = 2000, MAX_CONTEXTO = 40_000, MAX_VUELTAS = 3;
@@ -134,7 +134,7 @@ export async function handler(req: Request, env: (k: string) => string | undefin
   // Lo fijo primero (se guarda en caché); la ficha de este jugador, después.
   const system: Anthropic.Beta.BetaTextBlockParam[] = [
     { type: "text", text: [BAFFY, catalogo(ok.context.fallos)].filter(Boolean).join("\n\n"), cache_control: { type: "ephemeral" } },
-    { type: "text", text: fichaJugador(ok.context) },
+    { type: "text", text: [fichaJugador(ok.context), idioma(ok.context)].filter(Boolean).join("\n\n") },
   ];
   const messages: Anthropic.Beta.BetaMessageParam[] = ok.messages.map((m) => ({ role: m.role, content: m.content }));
 
