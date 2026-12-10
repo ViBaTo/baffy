@@ -455,6 +455,10 @@
     "Driver, de frente": "Driver, face-on",
     "Fíjate en tres cosas: los hombros giran hasta dar la espalda al objetivo, las manos llegan al golpe por delante de la bola y acaba de pie, en equilibrio, mirando al objetivo.": "Watch three things: the shoulders turn until the back faces the target, the hands arrive at impact ahead of the ball, and the finish is tall and balanced, facing the target.",
     "Pronto: desde atrás y con hierro.": "Coming soon: from behind and with an iron.",
+    "Pronto: con hierro.": "Coming soon: with an iron.",
+    "Vista": "View", "De frente": "Face-on", "Desde atrás": "From behind",
+    "Driver, desde atrás": "Driver, from behind",
+    "Fíjate en tres cosas: sigue inclinado desde la cadera hasta después del golpe, la cadera no se acerca a la bola y la cabeza no sube. Solo se levanta cuando la bola ya ha salido.": "Watch three things: he stays bent from the hips until after impact, the hips don't move toward the ball and the head doesn't rise. He only stands up once the ball has gone.",
 
     // ---------- perfil ----------
     "Perfil": "Profile",
