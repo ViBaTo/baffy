@@ -3,7 +3,8 @@
 // Acciones: check (¿vale esta invitación?), join (alta con invitación), me (mi ficha y mis invitaciones), sync (guardar perfil, progreso y sesiones),
 // link (código de 10 minutos para entrar en otro dispositivo) y login (entrar con ese código: el dispositivo nuevo recibe su propia llave),
 // mail_start (manda un código de 6 cifras al correo del socio) y mail_login (entrar con ese código),
-// invite (crea una invitación nueva; solo socios con members.inv_unlimited, hoy el n.º 0001, que reparte por clubs).
+// invite (crea una invitación nueva; solo socios con members.inv_unlimited, hoy el n.º 0001, que reparte por clubs),
+// pic_put (guarda la imagen del mejor swing de una sesión, para el antes y el después), pics (qué sesiones tienen imagen) y pic_get (hasta 6 de esas imágenes).
 // El correo sale por Resend: hace falta el secreto RESEND_API_KEY; MAIL_FROM solo si se quiere otro remitente (por defecto "Baffy <hola@baffyapp.com>", dominio verificado en Resend).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -163,6 +164,29 @@ Deno.serve(async (req: Request) => {
       if (!error) return json({ code, ...(await card(m)) });
     }
     return json({ error: "SERVER" }, 500);
+  }
+  // Tu evolución: el mejor swing de cada sesión, parado arriba y en el golpe, de frente y desde atrás. Así no se pierde al cambiar de móvil.
+  if (b.action === "pic_put") {
+    const id = Number(b.session), pics = b.pics as Record<string, unknown> | undefined;
+    const size = pics ? JSON.stringify(pics).length : 0;
+    if (!Number.isSafeInteger(id) || id <= 0 || !pics || typeof pics !== "object" || size > 400000) return json({ error: "BODY" }, 400);
+    const ok = (v: unknown) => !v || (typeof v === "object" && ["top", "imp"].every((k) => { const x = (v as Record<string, unknown>)[k]; return x === undefined || (typeof x === "string" && x.startsWith("data:image/jpeg;base64,")); }));
+    if (!ok(pics.front) || !ok(pics.side)) return json({ error: "BODY" }, 400);
+    const { error } = await db.from("member_pics").upsert({ member_id: m.id, session_id: id, taken_at: new Date(id).toISOString(), pics: { front: pics.front ?? null, side: pics.side ?? null } });
+    if (error) return json({ error: "SERVER" }, 500);
+    return json({ ok: true });
+  }
+  if (b.action === "pics") {
+    const { data, error } = await db.from("member_pics").select("session_id").eq("member_id", m.id).order("session_id");
+    if (error) return json({ error: "SERVER" }, 500);
+    return json({ sessions: (data ?? []).map((r) => Number(r.session_id)) });
+  }
+  if (b.action === "pic_get") {
+    const ids = (Array.isArray(b.sessions) ? b.sessions : []).map(Number).filter(Number.isSafeInteger).slice(0, 6);
+    if (!ids.length) return json({ pics: [] });
+    const { data, error } = await db.from("member_pics").select("session_id, pics").eq("member_id", m.id).in("session_id", ids);
+    if (error) return json({ error: "SERVER" }, 500);
+    return json({ pics: (data ?? []).map((r) => ({ session: Number(r.session_id), ...r.pics })) });
   }
   if (b.action === "me") return json(await card(m));
   return json({ error: "ACTION" }, 400);

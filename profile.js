@@ -243,6 +243,7 @@ export function record(s) {
   write("baffy.log", log);
   const p = snapshot(compute(log));
   const saved = keepMedia(s, entry);
+  if (evoKeep.n !== `${s.id}:${s.n}`) { evoKeep.n = `${s.id}:${s.n}`; evoKeep(s.id, s.pics).then(() => renderSummaryCard(p, p.points - prevPts)); }
   renderSummaryCard(p, p.points - prevPts);
   // Si en esta sesión se ha superado algo, se ofrece su antes y después.
   const done = p.faults.find((f) => f.state === "superado" && f.done === entry.date);
@@ -265,6 +266,10 @@ document.body.insertAdjacentHTML("beforeend", `
 <section id="s-profile" class="screen profile">
   <header class="pf-bar-top"><button class="pf-ico" id="pf-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span>Perfil</span><button class="pf-txt" id="pf-edit">Editar</button></header>
   <div id="pf-body"></div>
+</section>
+<section id="s-evo" class="screen profile evo">
+  <header class="pf-bar-top"><button class="pf-ico" id="evo-back" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span>Tu evolución</span><i class="pf-ico"></i></header>
+  <div id="evo-body"></div>
 </section>
 <section id="s-profile-edit" class="screen">
   <div class="sum-head"><p class="over">Tu ficha de socio</p><h1>Tus datos</h1></div>
@@ -399,7 +404,7 @@ function gate() {
       const { profile, log, ...c } = await api(mode === "mail" ? { action: "mail_login", email: le.value.trim().toLowerCase(), code: lc.value } : { action: "login", code: lc.value });
       write("baffy.profile", { ...read("baffy.profile", {}), ...profile });
       if (Array.isArray(log) && log.length > read("baffy.log", []).length) write("baffy.log", log);
-      write("baffy.member", c); snapshot(compute());
+      write("baffy.member", c); snapshot(compute()); evoCloud();
       body.querySelector(".gate").remove(); s.classList.remove("locked");
       window.dispatchEvent(new Event("baffy:member"));
       open("s-intro");
@@ -460,8 +465,10 @@ function renderSummaryCard(p, gained) {
   const has = !!read("baffy.profile", null);
   el.hidden = false;
   const club = pendingClub ? `Palo nuevo: ${pendingClub.c.name.toLowerCase()}` : `${p.clubs} de 14 palos`;
-  el.innerHTML = `<button class="pf-sumline" id="b-sum-profile"><span><b>+${gained} puntos</b> · ${club}</span><i aria-hidden="true">›</i></button>`;
+  const news = evoNews();
+  el.innerHTML = `${news ? `<button class="pf-sumline evo-new" id="b-sum-evo"><span><b>${news.line}</b> Mira tu antes y después</span><i aria-hidden="true">›</i></button>` : ""}<button class="pf-sumline" id="b-sum-profile"><span><b>+${gained} puntos</b> · ${club}</span><i aria-hidden="true">›</i></button>`;
   $("b-sum-profile").onclick = () => { flushCeremony(); has ? open("s-summary") : edit("s-summary"); };
+  if (news) $("b-sum-evo").onclick = () => { flushCeremony(); evoBack = "s-summary"; openEvo(news.k); };
 }
 let pendingClub = null;
 export function flushCeremony() {
@@ -497,6 +504,8 @@ export function open(from) {
 
   <div class="pf-cols"><div><small>${p.sessions === 1 ? "Sesión" : "Sesiones"}</small><b>${p.sessions}</b></div><div><small>Localizados</small><b>${p.found}</b></div><div><small>Superados</small><b>${p.overcome}</b></div></div>
 
+  ${evoCard()}
+
   ${swingCard()}
 
   <div class="pf-head"><span>Tu bolsa</span><span>${p.clubs} de 14</span></div>
@@ -523,6 +532,7 @@ export function open(from) {
   <div class="pf-list"><button class="pf-row nav" data-lang-switch><b>Idioma</b><span data-lang-name></span></button></div>
   `;
   $("pf-share").onclick = share;
+  if ($("pf-evo")) $("pf-evo").onclick = () => { evoBack = "s-profile"; openEvo(evoNews()?.k); };
   if ($("pf-link")) $("pf-link").onclick = linkDevice;
   $("pf-edit").onclick = () => edit("s-profile");
   if ($("pf-addhcp")) $("pf-addhcp").onclick = () => findHcp("s-profile");
@@ -535,6 +545,16 @@ export function open(from) {
   document.querySelectorAll("#pf-body [data-past]").forEach((r) => (r.onclick = () => window.BaffyPast?.(+r.dataset.past, "s-profile")));
   document.querySelectorAll("#pf-body .bag-slot.got").forEach((b) => (b.onclick = () => ceremony(CLUBS[+b.dataset.club], +b.dataset.club + 1, true)));
   show("s-profile");
+}
+// La entrada a "Tu evolución" desde el perfil: qué hay ya y qué viene.
+let evoBack = "s-profile";
+function evoCard() {
+  const plan = evoPlan(); if (!plan.first) return "";
+  const news = evoNews(), next = plan.marks.find((m) => !m.session), got = [...plan.marks].reverse().find((m) => m.session);
+  const days = next ? Math.max(1, Math.ceil((next.at - Date.now()) / DAY)) : 0;
+  const sub = news ? "Mira tu antes y después" : got ? `Tu antes y después de ${got.of}` : plan.last ? "Tu primer día junto al de hoy" : next ? `Tu primer antes y después, el ${dia(next.at)}` : "";
+  return `<div class="pf-head"><span>Tu evolución</span><span>${next && !news ? (days === 1 ? "Falta un día" : `Faltan ${days} días`) + ` para ${next.of}` : ""}</span></div>
+  <div class="pf-list"><button class="pf-row nav${news ? " evo-new" : ""}" id="pf-evo"><b>${news ? news.line : "Antes y después"}</b><span>${sub}</span></button></div>`;
 }
 // ---------- tu swing: las ocho medidas ----------
 // Cada medida con su estado, a partir de las dos últimas sesiones grabadas desde la vista que la ve.
@@ -622,6 +642,7 @@ function edit(from) {
   show("s-profile-edit");
 }
 $("pf-back").onclick = () => show(backTo);
+$("evo-back").onclick = () => (evoBack === "s-profile" ? open() : show(evoBack));
 async function invite(code, mb) {
   const url = `${location.origin}${location.pathname}?inv=${code}`;
   const n = String(mb.number).padStart(4, "0");
@@ -699,7 +720,7 @@ function paintBA(x, W, H, k, A, D, a, d, t) {
     const pr = read("baffy.profile", {}); x.font = sans(26, 500); x.fillStyle = MUT; x.fillText([fullName(pr), pr.club].filter(Boolean).join(" · "), 64, H - 70);
   }
 }
-async function openBeforeAfter(k, a, d) {
+async function openBeforeAfter(k, a, d, custom) {
   const el = $("pf-ceremony"), W = 1080, H = 1350;
   el.innerHTML = `<div class="cer-in ba"><canvas id="ba-canvas" width="${W}" height="${H}"></canvas><div class="btn-row"><button class="btn" id="ba-share">Compartir vídeo</button><button class="btn ghost" id="ba-close">Cerrar</button></div><p class="sum-note" id="ba-note"></p></div>`;
   el.hidden = false;
@@ -707,7 +728,8 @@ async function openBeforeAfter(k, a, d) {
   const c = $("ba-canvas"), x = c.getContext("2d"), A = await loadImg(a.src), D = await loadImg(d.src);
   let alive = true, start = performance.now();
   const DUR = 6000;
-  const tick = (now) => { if (!alive) return; paintBA(x, W, H, k, A, D, a, d, ((now - start) % DUR) / DUR); requestAnimationFrame(tick); };
+  const draw = (t) => (custom ? custom(x, W, H, A, D, t) : paintBA(x, W, H, k, A, D, a, d, t));
+  const tick = (now) => { if (!alive) return; draw(((now - start) % DUR) / DUR); requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   $("ba-close").onclick = () => { alive = false; el.hidden = true; el.innerHTML = ""; };
   $("ba-share").onclick = async () => {
@@ -724,13 +746,204 @@ async function openBeforeAfter(k, a, d) {
         if (parts.length) file = new File(parts, "antes-y-despues-baffy." + (type.includes("mp4") ? "mp4" : "webm"), { type: type.split(";")[0] });
       }
     } catch {}
-    if (!file) { paintBA(x, W, H, k, A, D, a, d, 0.9); const blob = await new Promise((r) => c.toBlob(r, "image/png")); file = new File([blob], "antes-y-despues-baffy.png", { type: "image/png" }); }
+    if (!file) { draw(0.9); const blob = await new Promise((r) => c.toBlob(r, "image/png")); file = new File([blob], "antes-y-despues-baffy.png", { type: "image/png" }); }
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
       else { const l = document.createElement("a"); l.href = URL.createObjectURL(file); l.download = file.name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); }
     } catch {}
     if ($("ba-share")) { b.disabled = false; b.textContent = "Compartir vídeo"; }
   };
+}
+
+// ---------- tu evolución ----------
+// El antes y el después a la semana, al mes y a los dos meses: la imagen del mejor swing de tu primer día junto a la de ahora,
+// en la misma vista y en el mismo instante. Debajo, cada problema sesión a sesión y cómo baja "tu swing juega como un".
+// Estructura de Mobbin: Cal AI ("Progress Photos": fotos con su fecha encima), WHOOP ("Exercise details": píldoras de periodo sobre el dato)
+// y Lifesum (una cifra grande con su frase). Las imágenes se guardan en este móvil (IndexedDB, clave evo:SESION) y en el servidor.
+//   baffy.evo      [id de sesión] sesiones con imagen guardada en este móvil
+//   baffy.evoUp    [id] las que ya están en el servidor
+//   baffy.evoCloud [id] las que hay en el servidor (se traen al entrar en un móvil nuevo)
+//   baffy.evoSeen  cuántos hitos (semana, mes, dos meses) se han enseñado ya
+const MARKS = [
+  { k: "w1", days: 7, tol: 1, chip: "1 semana", of: "una semana", label: "UNA SEMANA", line: "Una semana con Baffy." },
+  { k: "m1", days: 30, tol: 3, chip: "1 mes", of: "un mes", label: "UN MES", line: "Un mes con Baffy." },
+  { k: "m2", days: 60, tol: 5, chip: "2 meses", of: "dos meses", label: "DOS MESES", line: "Dos meses con Baffy." },
+];
+const evoIds = () => read("baffy.evo", []);
+async function evoKeep(id, pics) {
+  if (!pics) return;
+  const out = { date: id };
+  for (const v of ["front", "side"]) { const p = pics[v] && (await pics[v]); if (p) out[v] = p; }
+  if (!out.front && !out.side) return;
+  await mediaPut("evo:" + id, out);
+  write("baffy.evo", [...new Set([...evoIds(), id])].sort((a, b) => a - b));
+  write("baffy.evoUp", read("baffy.evoUp", []).filter((x) => x !== id)); // si la sesión sigue y sale un swing mejor, se vuelve a subir
+  evoUpload();
+}
+// Sube lo que falte. Sin red no pasa nada: se queda en el móvil y se sube en la próxima sesión.
+let evoBusy = false;
+async function evoUpload() {
+  const m = member(); if (!m || evoBusy) return;
+  evoBusy = true;
+  try {
+    for (const id of evoIds().filter((x) => !read("baffy.evoUp", []).includes(x))) {
+      const d = await mediaGet("evo:" + id); if (!d) continue;
+      await api({ action: "pic_put", token: m.token, session: id, pics: { front: d.front, side: d.side } });
+      write("baffy.evoUp", [...read("baffy.evoUp", []), id]);
+    }
+  } catch {}
+  evoBusy = false;
+}
+// En un móvil nuevo: pregunta al servidor qué sesiones tienen imagen.
+async function evoCloud() {
+  const m = member(); if (!m) return;
+  try { const r = await api({ action: "pics", token: m.token }); if (Array.isArray(r.sessions)) write("baffy.evoCloud", r.sessions); } catch {}
+}
+async function evoGet(id) {
+  const d = await mediaGet("evo:" + id);
+  if (d || !read("baffy.evoCloud", []).includes(id) || !member()) return d;
+  try {
+    const r = await api({ action: "pic_get", token: member().token, sessions: [id] }), p = (r.pics || [])[0];
+    if (!p) return null;
+    const out = { date: id, ...(p.front ? { front: p.front } : {}), ...(p.side ? { side: p.side } : {}) };
+    await mediaPut("evo:" + id, out);
+    write("baffy.evo", [...new Set([...evoIds(), id])].sort((a, b) => a - b)); write("baffy.evoUp", [...new Set([...read("baffy.evoUp", []), id])]);
+    return out;
+  } catch { return null; }
+}
+// Qué se puede comparar: el primer día y, de cada hito, la primera sesión que lo alcanza. "Hoy" es la última.
+export function evoPlan(log = read("baffy.log", []), now = Date.now()) {
+  const withPic = new Set([...evoIds(), ...read("baffy.evoCloud", [])]);
+  const ss = [...log].filter((s) => s.n).sort((a, b) => a.date - b.date);
+  const first = ss[0] || null;
+  const marks = MARKS.map((m) => {
+    const at = first ? first.date + m.days * DAY : null;
+    const s = first ? ss.find((x) => x.date >= at - m.tol * DAY && x.id !== first.id) : null;
+    return { ...m, at, session: s || null, due: !!first && now >= at - m.tol * DAY };
+  });
+  const last = ss.length > 1 ? ss[ss.length - 1] : null;
+  // La imagen del "antes" es la de la primera sesión que la tiene (las sesiones anteriores a esta pantalla no guardaron imagen).
+  return { first, last, marks, sessions: ss, picFirst: ss.find((s) => withPic.has(s.id)) || null, reached: marks.filter((m) => m.session).length, hasPic: (s) => !!s && withPic.has(s.id) };
+}
+// De una sesión, cuántos swings salieron bien de cada problema (solo si se miró con cinco o más).
+function okOf(s, k) {
+  const base = VIEW[k] === "any" ? s.n : s[VIEW[k]] || 0;
+  if (k === "tempo" || base < RULES.minSwings) return null;
+  const bad = Math.min(base, (s.counts && s.counts[k]) || 0);
+  return { ok: base - bad, n: base, rate: (base - bad) / base };
+}
+// La frase del antes y el después: el problema que más ha cambiado entre las dos sesiones. Si nada ha mejorado, se dice.
+function evoLine(a, b, faults) {
+  let best = null;
+  for (const f of faults) {
+    const x = okOf(a, f.k), y = okOf(b, f.k); if (!x || !y) continue;
+    const d = y.rate - x.rate; if (!best || d > best.d) best = { k: f.k, x, y, d };
+  }
+  if (!best) return { title: "Mismo momento del swing, las dos fechas.", sub: "Cuando grabes las dos veces desde el mismo lado, aquí te digo qué ha cambiado." };
+  const name = faultName(best.k).toLowerCase();
+  const bad = (o) => `${o.n - o.ok} de ${o.n}`;
+  if (best.d >= 0.15) return { k: best.k, good: true, over: faultName(best.k), title: `Antes, en ${bad(best.x)} swings. Ahora, en ${bad(best.y)}.`, sub: "Es lo que más ha cambiado desde tu primer día.", nums: [bad(best.x), bad(best.y)] };
+  if (best.d <= -0.15) return { k: best.k, title: "Hoy ha costado más que el primer día.", sub: `Lo que más se nota: ${name}. Pasa al cambiar algo; mira la línea de abajo, no un solo día.` };
+  return { k: best.k, title: "Todavía se parece al primer día.", sub: "Es normal: un cambio en el swing tarda semanas en quedarse. Sigue con tu ejercicio." };
+}
+// Línea pequeña: un punto por sesión, de 0 (abajo) a 1 (arriba).
+function spark(vals, { w = 96, h = 28, mark = -1 } = {}) {
+  if (vals.length < 2) return "";
+  const X = (i) => 3 + (i * (w - 6)) / (vals.length - 1), Y = (v) => h - 4 - v * (h - 8);
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="${vals.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join("")}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>${mark >= 0 ? `<circle cx="${X(mark).toFixed(1)}" cy="${Y(vals[mark]).toFixed(1)}" r="3.4" fill="var(--gr)"/>` : `<circle cx="${X(vals.length - 1).toFixed(1)}" cy="${Y(vals[vals.length - 1]).toFixed(1)}" r="2.6" fill="currentColor"/>`}</svg>`;
+}
+const corta = (t) => new Date(t).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+let evoSel = null, evoShot = "imp", evoView = null;
+export async function openEvo(pick) {
+  const log = read("baffy.log", []), pr = read("baffy.profile", {}), p = compute(log, pr), plan = evoPlan(log);
+  const el = $("evo-body");
+  if (!plan.first) {
+    el.innerHTML = `<h1>Tu evolución</h1><p class="lead">Graba tu primera sesión. Ese día queda guardado como tu punto de partida, y a la semana, al mes y a los dos meses te enseño tu swing de entonces junto al de ahora.</p>`;
+    return show("s-evo");
+  }
+  // Con qué se compara: lo pedido, o el hito más lejano alcanzado, o la última sesión.
+  const opts = [...plan.marks.map((m) => ({ ...m, on: !!m.session })), { k: "hoy", chip: "Hoy", label: "HOY", line: "Mi swing, hoy.", session: plan.last, on: !!plan.last }];
+  if (pick) evoSel = pick;
+  if (!evoSel || !(opts.find((o) => o.k === evoSel) || {}).on) evoSel = ([...opts].reverse().find((o) => o.on && o.k !== "hoy") || opts.find((o) => o.on) || {}).k || null;
+  const cur = opts.find((o) => o.k === evoSel) || null;
+  write("baffy.evoSeen", Math.max(read("baffy.evoSeen", 0), plan.reached));
+  const pf = plan.picFirst && (!cur || plan.picFirst.id !== cur.session.id) ? plan.picFirst : null;
+  const A = pf ? await evoGet(pf.id) : null, B = cur ? await evoGet(cur.session.id) : null;
+  const la = pf && pf.id !== plan.first.id ? `ANTES · ${corta(pf.date)}` : `PRIMER DÍA · ${corta(plan.first.date)}`;
+  const views = ["front", "side"].filter((v) => A && A[v] && (!cur || (B && B[v])));
+  if (!views.includes(evoView)) evoView = views[0] || (A && (A.front ? "front" : A.side ? "side" : null));
+  const a = A && evoView ? A[evoView] : null, b = B && evoView ? B[evoView] : null;
+  const line = cur ? evoLine(plan.first, cur.session, p.faults) : null;
+  const next = plan.marks.find((m) => !m.session);
+  const days = next ? Math.max(1, Math.ceil((next.at - Date.now()) / DAY)) : 0;
+  const nextText = !next ? "" : Date.now() >= next.at - next.tol * DAY ? `Ya puedes ver tu antes y después de ${next.of}: graba una sesión y aparece aquí.` : `Tu antes y después de ${next.of} llega el ${dia(next.at)}. ${days === 1 ? "Falta un día" : `Faltan ${days} días`}.`;
+  const pic = (src, cls, lab) => `<figure class="evo-pic ${cls}">${src ? `<img alt="" src="${src}">` : `<div class="evo-none">De este día no hay imagen</div>`}<figcaption>${lab}</figcaption></figure>`;
+
+  // Cada problema, sesión a sesión.
+  const rows = p.faults.filter((f) => f.k !== "tempo").map((f) => {
+    const pts = plan.sessions.map((s) => ({ s, o: okOf(s, f.k) })).filter((x) => x.o);
+    if (!pts.length) return "";
+    const f0 = pts[0].o, f1 = pts[pts.length - 1].o, mark = f.done && f.state === "superado" ? pts.findIndex((x) => x.s.date === f.done) : -1;
+    return `<div class="evo-row${f.state === "superado" ? " done" : ""}"><div><b>${esc(faultName(f.k))}</b><span>${pts.length > 1 ? `Bien ${f0.ok} de ${f0.n} el primer día. Ahora, ${f1.ok} de ${f1.n}.` : `Bien ${f1.ok} de ${f1.n}. Con otra sesión verás la línea.`}${f.state === "superado" ? ` Superado el ${dia(f.done)}.` : ""}</span></div>${spark(pts.map((x) => x.o.rate), { mark })}</div>`;
+  }).join("");
+
+  // Tu swing juega como un…, sesión a sesión.
+  const hs = plan.sessions.map((s, i) => compute(plan.sessions.slice(0, i + 1), pr, s.date).swingHcp).filter((v) => v !== null);
+  const hcp = num(pr.hcp), h0 = hs[0], h1 = p.swingHcp;
+  const hBlock = hs.length && h1 !== null ? `<div class="pf-head"><span>Tu swing juega como un</span></div>
+    <div class="evo-h"><div><small>El primer día</small><b>${h0}</b></div><div class="now"><small>Hoy</small><b>${h1}</b></div>${hcp !== null ? `<div><small>Tu licencia dice</small><b>${fmtH(hcp)}</b></div>` : ""}</div>
+    <p class="pf-note">${h1 < h0 ? `${h0 - h1 === 1 ? "Un golpe menos" : `${h0 - h1} golpes menos`} desde que empezaste. Baja cada vez que superas un problema.` : "Baja cada vez que superas un problema."}</p>` : "";
+
+  el.innerHTML = `<h1>Tu evolución</h1>
+  <p class="lead">${cur ? "Tu mejor swing del primer día y el de ahora, en el mismo momento." : "Este es tu punto de partida. Con tu próxima sesión ya tendrás con qué compararlo."}</p>
+  <div class="evo-chips" role="tablist">${opts.map((o) => `<button role="tab" data-evo="${o.k}" ${o.on ? "" : "disabled"} aria-selected="${o.k === evoSel}">${o.chip}</button>`).join("")}</div>
+  <div class="evo-pair${cur ? "" : " one"}">${pic(a && a[evoShot], "", la)}${cur ? pic(b && b[evoShot], "now", `${cur.label} · ${corta(cur.session.date)}`) : ""}</div>
+  <div class="evo-tog"${a || b ? "" : " hidden"}><div class="seg">${[["top", "Arriba"], ["imp", "En el golpe"]].map(([k, t]) => `<button data-shot="${k}" aria-pressed="${k === evoShot}">${t}</button>`).join("")}</div>
+  ${views.length > 1 ? `<div class="seg">${[["front", "De frente"], ["side", "Desde atrás"]].map(([k, t]) => `<button data-view="${k}" aria-pressed="${k === evoView}">${t}</button>`).join("")}</div>` : ""}</div>
+  ${line ? `${line.over ? `<p class="evo-over">${esc(line.over)}</p>` : ""}<p class="evo-title${line.good ? " evo-good" : ""}">${esc(line.title)}</p><p class="pf-note">${esc(line.sub)}</p>` : ""}
+  ${cur && a && b ? `<button class="btn" id="evo-share">Compartir mi antes y después</button>` : ""}
+  ${nextText ? `<p class="pf-note evo-next">${nextText}</p>` : ""}
+  <div class="pf-cols"><div><small>${p.sessions === 1 ? "Sesión" : "Sesiones"}</small><b>${p.sessions}</b></div><div><small>Swings</small><b>${p.swings}</b></div><div><small>Superados</small><b>${p.overcome}</b></div></div>
+  ${rows ? `<div class="pf-head"><span>Problema a problema</span><span>Swings bien por sesión</span></div><div class="evo-rows">${rows}</div>` : ""}
+  ${hBlock}
+  <p class="pf-note evo-foot">Las imágenes son de tu mejor swing de cada sesión. Solo las ves tú.</p>`;
+  el.querySelectorAll("[data-evo]").forEach((c) => (c.onclick = () => openEvo(c.dataset.evo)));
+  el.querySelectorAll("[data-shot]").forEach((c) => (c.onclick = () => { evoShot = c.dataset.shot; openEvo(); }));
+  el.querySelectorAll("[data-view]").forEach((c) => (c.onclick = () => { evoView = c.dataset.view; openEvo(); }));
+  if ($("evo-share")) $("evo-share").onclick = () => shareEvo(cur, pf, pf.id === plan.first.id, a, b, line);
+  if (!$("s-evo").classList.contains("active")) show("s-evo");
+}
+// El vídeo para compartir: el primer día, el de ahora y los dos juntos con la frase.
+function shareEvo(cur, first, isFirst, a, b, line) {
+  const INK = "#1C1F1A", GR = "#1F4D36", MUT = "#5A5D54";
+  const serif = (px, w = 400) => `${w} ${px}px Newsreader, Georgia, serif`, sans = (px, w = 600) => `${w} ${px}px -apple-system, "Helvetica Neue", Arial, sans-serif`;
+  const la = `${isFirst ? "PRIMER DÍA" : "ANTES"} · ${dia(first.date)}`, lb = `${cur.label} · ${dia(cur.session.date)}`;
+  const nums = line && line.good && PAST[line.k] ? [`${PAST[line.k].replace(/\.$/, "")} en ${line.nums[0]}.`, `Ahora, en ${line.nums[1]}.`] : null;
+  const paint = (x, W, H, A, D, t) => {
+    x.fillStyle = "#F6F3EC"; x.fillRect(0, 0, W, H);
+    const cover = (img, X, Y, w, h) => { if (!img) return; const r = Math.max(w / img.width, h / img.height), sw = w / r, sh = h / r; x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, X, Y, w, h); };
+    const label = (txt, X, Y, col) => { x.font = sans(26); const w = x.measureText(txt).width + 36; x.fillStyle = "#FFFDF8"; x.beginPath(); x.roundRect(X, Y, w, 50, 25); x.fill(); x.fillStyle = col; x.fillText(txt, X + 18, Y + 34); };
+    x.textBaseline = "alphabetic"; x.textAlign = "left"; drawLogo(x, 64, 100, 46, INK);
+    if (t < 0.6) {
+      const one = t < 0.3;
+      cover(one ? A : D, 64, 140, W - 128, H - 330); label(one ? la : lb, 88, 164, one ? INK : GR);
+      x.font = serif(64); x.fillStyle = one ? INK : GR; x.fillText(one ? (isFirst ? "Mi primer día." : "Antes.") : cur.line, 64, H - 96);
+    } else {
+      const PW = (W - 128 - 16) / 2, PH = PW * 1.5;
+      cover(A, 64, 140, PW, PH); cover(D, 64 + PW + 16, 140, PW, PH); label(la, 80, 156, INK); label(lb, 80 + PW + 16, 156, GR);
+      x.font = serif(nums ? 54 : 84); x.fillStyle = INK; x.fillText(nums ? nums[0] : cur.line, 64, 140 + PH + 130);
+      x.fillStyle = GR; x.fillText(nums ? nums[1] : "", 64, 140 + PH + 204);
+      const pr = read("baffy.profile", {}); x.font = sans(26, 500); x.fillStyle = MUT; x.fillText([fullName(pr), nums ? cur.line.replace(/\.$/, "") : pr.club].filter(Boolean).join(" · "), 64, H - 70);
+    }
+  };
+  openBeforeAfter(null, { src: a[evoShot] }, { src: b[evoShot] }, paint);
+}
+// Aviso de hito nuevo (una semana, un mes, dos meses): una línea que abre la pantalla. Se enseña hasta que se abre.
+function evoNews() {
+  const plan = evoPlan(), seen = read("baffy.evoSeen", 0);
+  if (plan.reached <= seen) return null;
+  const m = [...plan.marks].reverse().find((x) => x.session);
+  return m && plan.picFirst && plan.picFirst.id !== m.session.id && plan.hasPic(m.session) ? m : null;
 }
 
 // ---------- la ficha para compartir ----------
@@ -851,4 +1064,6 @@ async function share() {
   };
   $("shr-go").onclick = () => out(false); $("shr-save").onclick = () => out(true);
 }
-window.BaffyProfile = { record, open, compute, ceremony, flushCeremony, shareCard, CARD_STYLES, watching, openBeforeAfter, mediaPut, mediaGet, CLUBS, RULES };
+window.BaffyProfile = { record, open, openEvo, evoPlan, compute, ceremony, flushCeremony, shareCard, CARD_STYLES, watching, openBeforeAfter, mediaPut, mediaGet, CLUBS, RULES };
+// Al abrir: sube las imágenes que falten y, si este móvil no sabe cuáles hay en el servidor, lo pregunta.
+if (member()) { evoUpload(); if (!localStorage.getItem("baffy.evoCloud")) evoCloud(); }
