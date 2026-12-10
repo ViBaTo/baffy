@@ -279,3 +279,10 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:26px;line-height:
 .howto p{margin:6px 0 0;line-height:1.45}
 .howto[hidden]{display:none}
 #s-sheet .btn-row.sticky{flex-direction:column;gap:8px}
+
+/* Logo: la línea y la bola (10-dic) */
+.wordmark{display:flex;align-items:center;gap:.42em;line-height:1}
+.wordmark::before{content:"";flex:none;width:1.06em;height:.75em;background:currentColor;-webkit-mask:url(mark.svg) center/contain no-repeat;mask:url(mark.svg) center/contain no-repeat;transform:translateY(-.04em)}
+#s-intro .intro-body>.wordmark,.join .wordmark{display:inline-flex;flex-direction:column;gap:.32em;font-size:22px}
+#s-intro .intro-body>.wordmark::before,.join .wordmark::before{width:1.9em;height:1.35em;transform:none}
+.join .wordmark{align-self:center}
