@@ -7,7 +7,7 @@ import { BAFFY, catalogo, fichaJugador, idioma, type Contexto } from "./prompt.t
 const MODEL = "claude-opus-5-5";
 const MAX_MENSAJES = 40, MAX_LETRAS = 2000, MAX_CONTEXTO = 40_000, MAX_VUELTAS = 3;
 
-const ORIGENES = ["https://vibato.github.io", "http://localhost:8080", "http://127.0.0.1:8080"];
+const ORIGENES = ["https://vibato.github.io", "https://app.baffyapp.com", "https://baffyapp.com", "http://localhost:8080", "http://127.0.0.1:8080"];
 function cors(req: Request): Record<string, string> {
   const o = req.headers.get("origin") || "";
   return {
