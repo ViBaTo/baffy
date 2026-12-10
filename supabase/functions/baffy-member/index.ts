@@ -2,7 +2,8 @@
 // El móvil guarda un secreto (token) que hace de llave de su ficha. Aquí solo se guarda su huella (sha-256).
 // Acciones: check (¿vale esta invitación?), join (alta con invitación), me (mi ficha y mis invitaciones), sync (guardar perfil, progreso y sesiones),
 // link (código de 10 minutos para entrar en otro dispositivo) y login (entrar con ese código: el dispositivo nuevo recibe su propia llave),
-// mail_start (manda un código de 6 cifras al correo del socio) y mail_login (entrar con ese código).
+// mail_start (manda un código de 6 cifras al correo del socio) y mail_login (entrar con ese código),
+// invite (crea una invitación nueva; solo socios con members.inv_unlimited, hoy el n.º 0001, que reparte por clubs).
 // El correo sale por Resend: hace falta el secreto RESEND_API_KEY; MAIL_FROM solo si se quiere otro remitente (por defecto "Baffy <hola@baffyapp.com>", dominio verificado en Resend).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -21,7 +22,7 @@ const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 const hcp = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === "" || !Number.isFinite(n) ? null : Math.min(54, Math.max(-5, n)); };
 const day = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === "" || !Number.isInteger(n) || n < 0 || n > 6 ? null : n; };
 
-const FIELDS = "id, number, name, surname, email, phone, club, hcp, coach_hcp, class_day, marketing_ok, created_at";
+const FIELDS = "id, number, name, surname, email, phone, club, hcp, coach_hcp, class_day, marketing_ok, inv_unlimited, created_at";
 async function member(token: unknown) {
   if (typeof token !== "string" || token.length < 32) return null;
   const h = await sha(token);
@@ -34,9 +35,9 @@ async function member(token: unknown) {
 }
 const ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map((x) => ALPHA[x % ALPHA.length]).join("");
-async function card(m: { id: string; number: number; created_at: string }) {
+async function card(m: { id: string; number: number; created_at: string; inv_unlimited?: boolean }) {
   const { data: inv } = await db.from("invitations").select("code, used_at").eq("owner", m.id).order("created_at");
-  return { number: m.number, founder: m.number <= 1000, since: m.created_at, invitations: (inv ?? []).map((i) => ({ code: i.code, used: !!i.used_at })) };
+  return { number: m.number, founder: m.number <= 1000, since: m.created_at, unlimited: !!m.inv_unlimited, invitations: (inv ?? []).map((i) => ({ code: i.code, used: !!i.used_at })) };
 }
 
 Deno.serve(async (req: Request) => {
@@ -149,6 +150,19 @@ Deno.serve(async (req: Request) => {
     const { error } = await db.from("login_codes").insert({ code, member_id: m.id, expires_at: expires });
     if (error) return json({ error: "SERVER" }, 500);
     return json({ code, expires });
+  }
+  if (b.action === "invite") {
+    // Invitaciones sin límite: cada una sigue siendo de un solo uso. Como mucho 40 por hora, por si la llave se pierde.
+    if (!m.inv_unlimited) return json({ error: "NO_RIGHT" }, 403);
+    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count } = await db.from("invitations").select("code", { count: "exact", head: true }).eq("owner", m.id).gt("created_at", since);
+    if ((count ?? 0) >= 40) return json({ error: "INV_WAIT" }, 429);
+    for (let i = 0; i < 4; i++) {
+      const code = newCode();
+      const { error } = await db.from("invitations").insert({ code, owner: m.id });
+      if (!error) return json({ code, ...(await card(m)) });
+    }
+    return json({ error: "SERVER" }, 500);
   }
   if (b.action === "me") return json(await card(m));
   return json({ error: "ACTION" }, 400);

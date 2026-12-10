@@ -188,3 +188,4 @@
 .fd-title{margin:6px 0 0;font-size:15px;font-weight:600}
 .fd-meta{margin:4px 0 0;font-size:12px;color:var(--mut)}
 .cer-in.fd>*{animation:none!important;opacity:1!important;transform:none!important}
+.inv.new b{color:var(--gr);font-weight:700}
