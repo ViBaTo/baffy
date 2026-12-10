@@ -604,7 +604,7 @@ function saveSwing(topF, impF, apexF) {
   }
 
   const sw = {
-    n: swingCount, id, kind, title, text, ball, short, hint, riseTop, riseImp, clip, flags, vals, stills, after, faceOn, vs, isBest,
+    n: swingCount, id, kind, title, text, ball, short, hint, riseTop, riseImp, clip, flags, vals, stills, after, faceOn, vs, isBest, score,
     imgs: [mark(addr.img, addr.head, addr.head), mark(topF.img, addr.head, topF.head), mark(impF.img, addr.head, impF.head)],
   };
   swings.push(sw); updateCount();
@@ -837,6 +837,25 @@ function heroSwing(st) {
 }
 const sumView = { scr: $("s-summary"), canvas: $("sum-canvas"), cap: $("sum-cap"), again: $("b-sum-replay"), reveal: false };
 
+// Tu evolución: de cada vista, el mejor swing de la sesión parado arriba y en el golpe, con su línea, en pequeño.
+// El perfil lo guarda (en el móvil y en el servidor) para enseñar el antes y el después a la semana, al mes y a los dos meses.
+function small(src, w = 300) {
+  return new Promise((ok) => {
+    if (!src) return ok(null);
+    const i = new Image();
+    i.onload = () => { const c = document.createElement("canvas"); c.width = w; c.height = Math.round((i.height / i.width) * w); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.72)); };
+    i.onerror = () => ok(null); i.src = src;
+  });
+}
+function sessionPics() {
+  const out = {};
+  for (const [view, face] of [["front", true], ["side", false]]) {
+    const best = swings.filter((s) => s.faceOn === face && s.imgs[1] && s.imgs[2]).sort((a, b) => a.score - b.score)[0];
+    if (best) out[view] = Promise.all([small(best.imgs[1]), small(best.imgs[2])]).then(([top, imp]) => (top && imp ? { top, imp, n: best.n } : null));
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function renderSummary() {
   const n = swings.length, st = sessionStats(), straight = ballAnswer === "recta";
   const fresh = !$("s-summary").classList.contains("active"); // al abrir el resumen se reproduce el vídeo; al tocar una opción, no
@@ -847,7 +866,8 @@ function renderSummary() {
   window.BaffyProfile?.record({ id: st.id, n, counts: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, DATA_ONLY.has(k) || !st.enough ? 0 : swings.filter(isFault[k]).length])),
     tempo: st.seen.some((f) => f.k === "tempo"), front: swings.filter((s) => s.faceOn).length, side: swings.filter((s) => !s.faceOn).length, ball: ballAnswer,
     before: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, swings.find((s) => s.stills[k])?.stills[k]]).filter((e) => e[1])),
-    after: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, [...swings].reverse().find((s) => s.after && s.after[k])?.after[k]]).filter((e) => e[1])) });
+    after: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, [...swings].reverse().find((s) => s.after && s.after[k])?.after[k]]).filter((e) => e[1])),
+    pics: sessionPics() });
 
   $("sum-over").textContent = `Tu sesión · ${n} ${n === 1 ? "swing" : "swings"}` + (ballAnswer ? ` · ${BALL_TEXT[ballAnswer]}` : "");
   const top = st.seen[0], F = top && FAULTS[top.k], good = goodThings(st);
