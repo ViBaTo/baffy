@@ -8,3 +8,4 @@
 .ref-title{font-family:var(--serif);font-weight:400;font-size:30px;line-height:1.1;margin:8px 0 0}
 .ref-lead{margin:0}
 .ref-note{color:var(--mut);margin:0}
+.ref-view button[aria-pressed="true"]{background:var(--ink)}
