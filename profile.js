@@ -507,9 +507,10 @@ export function open(from) {
   <div class="pf-head"><span>Tus problemas</span></div>
   ${p.faults.length ? `<div class="pf-list">${p.faults.map((f) => `<div class="pf-row ${f.state}" data-fault="${f.k}"><i></i><b>${esc(faultName(f.k))}</b><span>${STATE[f.state]}${f.done && f.state === "superado" ? " · " + fecha(f.done) : ""}</span></div>`).join("")}</div>` : `<p class="pf-note">${p.sessions ? "Todavía no he visto nada que se repita. Con cinco swings o más en una sesión te lo digo." : "Graba tu primera sesión y aquí aparecerá lo que vea."}</p>`}
 
-  ${mb ? `<div class="pf-head"><span>Tus invitaciones</span><span>${left} por repartir</span></div>
-  <div class="inv-grid">${mb.invitations.map((i) => `<button class="inv${i.used ? " used" : ""}" data-inv="${i.code}" ${i.used ? "disabled" : ""}><b>${i.code}</b><span>${i.used ? "Usada" : "Enviar"}</span></button>`).join("")}</div>
-  <p class="pf-note">Cada una sirve para una persona, que entra como invitada por el socio n.º ${String(mb.number).padStart(4, "0")}.</p>`
+  ${mb ? `<div class="pf-head"><span>Tus invitaciones</span><span>${mb.unlimited ? "Sin límite" : `${left} por repartir`}</span></div>
+  ${mb.unlimited ? `<button class="pf-action" id="pf-newinv">Crear invitación</button>` : ""}
+  <div class="inv-grid">${(mb.unlimited ? mb.invitations.filter((i) => !i.used).reverse() : mb.invitations).map((i) => `<button class="inv${i.used ? " used" : ""}${i.code === newInvite.last ? " new" : ""}" data-inv="${i.code}" ${i.used ? "disabled" : ""}><b>${i.code}</b><span>${i.used ? "Usada" : "Enviar"}</span></button>`).join("")}</div>
+  <p class="pf-note">Cada una sirve para una persona, que entra como invitada por el socio n.º ${String(mb.number).padStart(4, "0")}.${mb.unlimited ? ` Ya han entrado ${mb.invitations.filter((i) => i.used).length} con las tuyas.` : ""}</p>`
   : ""}
 
   ${pastList()}
@@ -525,6 +526,7 @@ export function open(from) {
   if ($("pf-link")) $("pf-link").onclick = linkDevice;
   $("pf-edit").onclick = () => edit("s-profile");
   if ($("pf-addhcp")) $("pf-addhcp").onclick = () => findHcp("s-profile");
+  if ($("pf-newinv")) $("pf-newinv").onclick = () => newInvite(mb);
   document.querySelectorAll("#pf-body .inv:not(.used)").forEach((b) => (b.onclick = () => invite(b.dataset.inv, mb)));
   // Trae del servidor qué invitaciones se han usado ya; si cambia algo, se vuelve a pintar.
   if (mb && !open.fresh) sync("me").then((n) => { if (n && JSON.stringify(n.invitations) !== JSON.stringify(mb.invitations) && $("s-profile").classList.contains("active")) { open.fresh = true; open(); open.fresh = false; } });
@@ -622,11 +624,27 @@ function edit(from) {
 $("pf-back").onclick = () => show(backTo);
 async function invite(code, mb) {
   const url = `${location.origin}${location.pathname}?inv=${code}`;
-  const text = `Te invito a Baffy, mi profesor de golf para los días que practico solo. Se entra con invitación de un socio. Soy el n.º ${String(mb.number).padStart(4, "0")} y esta es una de mis diez: ${code}`;
+  const n = String(mb.number).padStart(4, "0");
+  const text = mb.unlimited ? `Te invito a Baffy, mi profesor de golf para los días que practico solo. Se entra con invitación de un socio. Te invita el socio n.º ${n}, y este es tu código: ${code}`
+    : `Te invito a Baffy, mi profesor de golf para los días que practico solo. Se entra con invitación de un socio. Soy el n.º ${n} y esta es una de mis diez: ${code}`;
   try {
     if (navigator.share) await navigator.share({ text, url });
     else { await navigator.clipboard.writeText(`${text} ${url}`); const b = document.querySelector(`.inv[data-inv="${code}"] span`); if (b) b.textContent = "Copiada"; }
   } catch {}
+}
+
+// Socios sin límite (el n.º 0001): crea un código nuevo de un solo uso y lo manda en el momento.
+async function newInvite(mb) {
+  const b = $("pf-newinv"); if (!b || b.disabled) return;
+  b.disabled = true; b.textContent = "Creando…";
+  try {
+    const r = await api({ action: "invite", token: mb.token });
+    const n = { ...mb, ...r }; delete n.code; write("baffy.member", n);
+    // El menú de compartir de iPhone necesita un toque reciente: el código nuevo sale el primero y se manda tocándolo.
+    newInvite.last = r.code; open.fresh = true; open(); open.fresh = false;
+  } catch (e) {
+    b.disabled = false; b.textContent = e.message === "INV_WAIT" ? "Muchas en poco rato. Prueba en un rato" : "No he podido. Prueba otra vez";
+  }
 }
 
 // ---------- la ceremonia del palo ----------
