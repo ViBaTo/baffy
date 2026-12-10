@@ -10,6 +10,9 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:26px;line-height:
 .lead{margin:0;font-size:14px;line-height:1.5;color:var(--mut)}
 .over{margin:0;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
 .wordmark{margin:0;font-family:var(--serif);font-size:18px;font-weight:500}
+/* Logo: la línea sobre la bola, delante de la palabra. Tinta y verde sobre claro; marfil sobre oscuro. */
+.wordmark::before{content:"";display:inline-block;width:1.06em;height:.75em;margin-right:.36em;background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22-190 -170 380 270%22%3E%3Crect x=%22-190%22 y=%22-170%22 width=%22380%22 height=%2216%22 rx=%222%22 fill=%22%231C1F1A%22/%3E%3Ccircle r=%22100%22 fill=%22%231F4D36%22/%3E%3C/svg%3E") center/contain no-repeat}
+.dark .wordmark::before,.cam .wordmark::before{background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22-190 -170 380 270%22%3E%3Crect x=%22-190%22 y=%22-170%22 width=%22380%22 height=%2216%22 rx=%222%22 fill=%22%23F6F3EC%22/%3E%3Ccircle r=%22100%22 fill=%22%23F6F3EC%22/%3E%3C/svg%3E")}
 .btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;border:0;border-radius:999px;background:var(--gr);color:#fff;font-size:15px;font-weight:600;cursor:pointer}
 .btn.light{background:var(--card);color:var(--ink)}
 .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid #B9B19F}
