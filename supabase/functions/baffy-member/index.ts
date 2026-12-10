@@ -3,7 +3,7 @@
 // Acciones: check (¿vale esta invitación?), join (alta con invitación), me (mi ficha y mis invitaciones), sync (guardar perfil, progreso y sesiones),
 // link (código de 10 minutos para entrar en otro dispositivo) y login (entrar con ese código: el dispositivo nuevo recibe su propia llave),
 // mail_start (manda un código de 6 cifras al correo del socio) y mail_login (entrar con ese código).
-// El correo sale por Resend: hace falta el secreto RESEND_API_KEY; MAIL_FROM solo si se quiere otro remitente (por defecto "Baffy <baffy@vibato.io>", dominio verificado en Resend).
+// El correo sale por Resend: hace falta el secreto RESEND_API_KEY; MAIL_FROM solo si se quiere otro remitente (por defecto "Baffy <hola@baffyapp.com>", dominio verificado en Resend).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
         body: JSON.stringify({
-          from: Deno.env.get("MAIL_FROM") || "Baffy <baffy@vibato.io>", to: [email], subject: M.subject,
+          from: Deno.env.get("MAIL_FROM") || "Baffy <hola@baffyapp.com>", to: [email], subject: M.subject,
           text: `${hi}\n\n${M.line} ${code}\n\n${M.foot}\n\nBaffy`,
           html: `<div style="font-family:Georgia,serif;color:#1C1F1A;max-width:420px;margin:0 auto;padding:24px"><p style="font-size:20px;margin:0 0 24px">Baffy</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;margin:0 0 8px">${hi.replace(/[<>&]/g, "")}</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;margin:0 0 20px">${M.line}</p><p style="font-family:Menlo,Consolas,monospace;font-size:32px;letter-spacing:6px;margin:0 0 20px">${code}</p><p style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:13px;color:#5A5D54;margin:0">${M.foot}</p></div>`,
         }),
