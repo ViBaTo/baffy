@@ -174,8 +174,8 @@ footer .f-r{display:flex;gap:20px;flex-wrap:wrap}
 (function () {
   var EN = {
     hero_over: "Golf · By invitation",
-    hero_h1: "Your coach for the days you practise alone.",
-    hero_lead: "Lean your phone on the basket, step back and hit your swings. Baffy watches them, tells you what's holding you back and what to practise to fix it.",
+    hero_h1: "Your coach for the days you practice alone.",
+    hero_lead: "Lean your phone on the basket, step back and hit your swings. Baffy watches them, tells you what's holding you back and what to practice to fix it.",
     cta_inv: "I have an invitation",
     cta_member: "I'm already a member",
     hero_small: "No invitation? Ask a member, or write to us at <a href=\"mailto:hola@baffyapp.com\">hola@baffyapp.com</a>.",
@@ -192,7 +192,7 @@ footer .f-r{display:flex;gap:20px;flex-wrap:wrap}
     after_h2: "You know what happened and what to do next time.",
     l1: "How often it happened today, and how often last time.",
     l2: "Your best swing and your worst, side by side.",
-    l3: "One clear drill for the next time you practise.",
+    l3: "One clear drill for the next time you practice.",
     l4: "If you take lessons, a sheet with what Baffy saw to show your coach.",
     shot_alt: "Baffy session summary",
     club_over: "A club, not a download",
@@ -210,8 +210,8 @@ footer .f-r{display:flex;gap:20px;flex-wrap:wrap}
 
   if (LANG === "en") {
     document.documentElement.lang = "en";
-    document.title = "Baffy · Your coach for the days you practise alone";
-    document.querySelector('meta[name="description"]').content = "Film yourself without touching your phone. Baffy watches your swing and tells you what's holding you back and what to practise. Members join by invitation.";
+    document.title = "Baffy · Your coach for the days you practice alone";
+    document.querySelector('meta[name="description"]').content = "Film yourself without touching your phone. Baffy watches your swing and tells you what's holding you back and what to practice. Members join by invitation.";
     document.querySelectorAll("[data-i]").forEach(function (el) {
       var t = EN[el.getAttribute("data-i")]; if (!t) return;
       if (el.hasAttribute("data-html")) el.innerHTML = t; else el.textContent = t;
