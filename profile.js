@@ -650,6 +650,13 @@ async function offerBeforeAfter(k, host, inRow) {
   b.onclick = () => openBeforeAfter(k, a, d);
   host.appendChild(b);
 }
+// El logo (la línea y la bola) seguido de "Baffy", dibujado en un lienzo.
+function drawLogo(x, px, py, size, col) {
+  const h = size * 0.72, w = h * 608 / 432, k = w / 608, top = py - size * 0.36 - h / 2;
+  x.fillStyle = col; x.beginPath(); x.roundRect(px, top, w, 25.6 * k, 3.2 * k); x.fill();
+  x.beginPath(); x.arc(px + 304 * k, top + 272 * k, 160 * k, 0, Math.PI * 2); x.fill();
+  x.font = `500 ${size}px Newsreader, Georgia, serif`; x.textAlign = "left"; x.fillText("Baffy", px + w + size * 0.36, py);
+}
 const loadImg = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 const dia = (t) => new Date(t).toLocaleDateString("es-ES", { day: "numeric", month: "long" });
 // Dibuja un momento del vídeo (t de 0 a 1): primero el antes, luego el después, y al final los dos juntos con la frase.
@@ -659,7 +666,7 @@ function paintBA(x, W, H, k, A, D, a, d, t) {
   x.fillStyle = "#F6F3EC"; x.fillRect(0, 0, W, H);
   const cover = (img, X, Y, w, h) => { if (!img) return; const r = Math.max(w / img.width, h / img.height), sw = w / r, sh = h / r; x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, X, Y, w, h); };
   const label = (txt, X, Y, col) => { x.font = sans(26); const w = x.measureText(txt).width + 36; x.fillStyle = "#FFFDF8"; x.beginPath(); x.roundRect(X, Y, w, 50, 25); x.fill(); x.fillStyle = col; x.fillText(txt, X + 18, Y + 34); };
-  x.textBaseline = "alphabetic"; x.fillStyle = INK; x.font = serif(46, 500); x.fillText("Baffy", 64, 100);
+  x.textBaseline = "alphabetic"; drawLogo(x, 64, 100, 46, INK);
   if (t < 0.6) {
     const first = t < 0.3, img = first ? A : D, PW = W - 128, PH = H - 330;
     cover(img, 64, 140, PW, PH);
@@ -737,7 +744,7 @@ export async function shareCard(style = "clasica") {
   if (style === "numeros") {
     x.fillStyle = GR; x.fillRect(0, 0, W, H);
     const ON = IV, DIM = "rgba(246,243,236,.62)";
-    text("Baffy", 96, 150, serif(54, 500), ON); text(tag, W - 96, 144, sans(24, 600), DIM, "right");
+    drawLogo(x, 96, 150, 54, ON); text(tag, W - 96, 144, sans(24, 600), DIM, "right");
     if (two) {
       text("MI LICENCIA DICE", 96, 400, sans(26, 600), DIM); text(fmtH(hcp), 84, 640, serif(300), DIM);
       rule(720, "rgba(246,243,236,.3)", 96, W - 96);
@@ -750,7 +757,7 @@ export async function shareCard(style = "clasica") {
     text(who, 96, 1200, serif(48, 500), ON); text(sub, 96, 1250, sans(26), DIM);
   } else if (style === "bolsa") {
     x.fillStyle = IV; x.fillRect(0, 0, W, H);
-    text("Baffy", 96, 150, serif(54, 500), INK); text(tag, W - 96, 144, sans(24, 600), MUT, "right");
+    drawLogo(x, 96, 150, 54, INK); text(tag, W - 96, 144, sans(24, 600), MUT, "right");
     text(`${p.clubs} de 14`, 90, 330, serif(150), INK);
     text("PALOS EN MI BOLSA", 96, 390, sans(26, 600), MUT);
     const end = await bag(96, 470, 112, 7, INK, LINE, 64);
@@ -761,7 +768,7 @@ export async function shareCard(style = "clasica") {
     x.fillStyle = INK; x.fillRect(0, 0, W, H);
     const cx = 110, cy = 250, cw = W - 220, chh = 540;
     x.fillStyle = IV; x.beginPath(); x.roundRect(cx, cy, cw, chh, 28); x.fill();
-    text("Baffy", cx + 56, cy + 96, serif(50, 500), INK); text(tag, cx + cw - 56, cy + 90, sans(22, 600), MUT, "right");
+    drawLogo(x, cx + 56, cy + 96, 50, INK); text(tag, cx + cw - 56, cy + 90, sans(22, 600), MUT, "right");
     text(who, cx + 56, cy + chh - 150, serif(64, 500), INK);
     text(sub, cx + 56, cy + chh - 98, sans(26), MUT);
     rule(cy + chh - 66, LINE, cx + 56, cx + cw - 56);
@@ -773,7 +780,7 @@ export async function shareCard(style = "clasica") {
   } else {
     x.fillStyle = IV; x.fillRect(0, 0, W, H);
     x.strokeStyle = INK; x.lineWidth = 3; x.strokeRect(48, 48, W - 96, H - 96); x.lineWidth = 1; x.strokeRect(62, 62, W - 124, H - 124);
-    text("Baffy", 112, 168, serif(54, 500), INK); text(tag, W - 112, 162, sans(24, 600), MUT, "right");
+    drawLogo(x, 112, 168, 54, INK); text(tag, W - 112, 162, sans(24, 600), MUT, "right");
     rule(204);
     const lines = two ? [["Mi licencia", INK], [`dice ${fmtH(hcp)}.`, INK], ["Mi swing", GR], [`dice ${p.swingHcp}.`, GR]]
       : [[`${p.sessions} ${p.sessions === 1 ? "sesión" : "sesiones"}.`, INK], [`${p.found} ${p.found === 1 ? "problema" : "problemas"}`, INK], [p.found === 1 ? "localizado." : "localizados.", INK], [`${p.overcome} ${p.overcome === 1 ? "superado." : "superados."}`, GR]];
