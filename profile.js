@@ -8,9 +8,12 @@
 //   baffy.progress resumen calculado (puntos, palos, hándicap de swing, estado de cada problema, hitos)
 //   baffy.clubs    cuántos palos se han celebrado ya
 //   baffy.inv      código de invitación con el que se abrió la app (?inv=CODIGO)
+//   baffy.palos    [{ id, club, n, good, m }]  swings, buenos y media de metros por sesión y palo (lo escribe shots.js)
 //   baffy.member   { token, number, founder, invitations:[{code, used}] }  la llave de tu ficha en el servidor
 //
 // Servidor (Supabase, función baffy-member): solo socios e invitaciones. El análisis sigue en el móvil.
+
+import { palosSummary, clubName, unit, setUnit, toUnit, unitLabel } from "./shots.js?v=1";
 
 const $ = (id) => document.getElementById(id);
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
@@ -508,6 +511,8 @@ export function open(from) {
 
   ${swingCard()}
 
+  ${palosCard()}
+
   <div class="pf-head"><span>Tu bolsa</span><span>${p.clubs} de 14</span></div>
   <div class="bag">${CLUBS.map((c, i) => `<button class="bag-slot${i < p.clubs ? " got" : ""}" data-club="${i}" aria-label="${c.name}${i < p.clubs ? "" : ", por ganar"}">${clubSvg(c)}<span>${i <= p.clubs ? c.name : ""}</span></button>`).join("")}</div>
   <div class="pf-bar"><i style="width:${p.next ? Math.min(100, Math.round(((p.points - (p.clubs ? CLUBS[p.clubs - 1].at : 0)) / (p.next.at - (p.clubs ? CLUBS[p.clubs - 1].at : 0))) * 100)) : 100}%"></i></div>
@@ -532,6 +537,7 @@ export function open(from) {
   <div class="pf-list"><button class="pf-row nav" data-lang-switch><b>Idioma</b><span data-lang-name></span></button></div>
   `;
   $("pf-share").onclick = share;
+  if ($("pf-unit")) $("pf-unit").onclick = () => { setUnit(unit() === "m" ? "yd" : "m"); open(); };
   if ($("pf-evo")) $("pf-evo").onclick = () => { evoBack = "s-profile"; openEvo(evoNews()?.k); };
   if ($("pf-link")) $("pf-link").onclick = linkDevice;
   $("pf-edit").onclick = () => edit("s-profile");
@@ -555,6 +561,18 @@ function evoCard() {
   const sub = news ? "Mira tu antes y después" : got ? `Tu antes y después de ${got.of}` : plan.last ? "Tu primer día junto al de hoy" : next ? `Tu primer antes y después, el ${dia(next.at)}` : "";
   return `<div class="pf-head"><span>Tu evolución</span><span>${next && !news ? (days === 1 ? "Falta un día" : `Faltan ${days} días`) + ` para ${next.of}` : ""}</span></div>
   <div class="pf-list"><button class="pf-row nav${news ? " evo-new" : ""}" id="pf-evo"><b>${news ? news.line : "Antes y después"}</b><span>${sub}</span></button></div>`;
+}
+// ---------- tus palos ----------
+// Por cada palo usado: cuántos buenos de cada diez y la media de distancia apuntada (últimas sesiones y hace un mes).
+function palosCard() {
+  const rows = palosSummary();
+  if (!rows.length) return "";
+  const u = unitLabel();
+  return `<div class="pf-head"><span>Tus palos</span><span>${rows.length === 1 ? "1 palo" : rows.length + " palos"}</span></div><div class="pf-list">${rows.map((r) => {
+    const bits = [r.m ? `${toUnit(r.m)} ${u}` : "", r.m && r.before && Math.abs(r.m - r.before) >= 3 ? `hace un mes, ${toUnit(r.before)} ${u}` : "", r.n >= 5 ? `${r.per10} buenos de cada 10` : `${r.n} ${r.n === 1 ? "swing" : "swings"}`].filter(Boolean);
+    return `<div class="pf-row palo"><b>${esc(clubName(r.club))}</b><span>${bits.join(" · ")}</span></div>`;
+  }).join("")}<button class="pf-row nav" id="pf-unit"><b>Distancias en ${unit() === "yd" ? "yardas" : "metros"}</b><span>›</span></button></div>
+  <p class="pf-note">La distancia es la media que apuntas al terminar cada sesión. Los buenos son los que marcas tú.</p>`;
 }
 // ---------- tu swing: las ocho medidas ----------
 // Cada medida con su estado, a partir de las dos últimas sesiones grabadas desde la vista que la ve.
