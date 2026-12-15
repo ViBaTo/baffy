@@ -49,6 +49,32 @@
   // Inglés. Tono: el de Baffy (profesor tranquilo, club elegante), frases cortas, palabras de golfista.
   // ======================================================================================
   const EN = {
+    // ---------- el swing bueno, el palo, la distancia y la voz ----------
+    "Palo": "Club", "Sin elegir": "Not set", "Sin palo elegido": "No club set", "sin palo": "no club",
+    "Madera 3": "3 wood", "Madera 5": "5 wood", "Híbrido": "Hybrid", "Hierro {n}": "{0} iron",
+    "Hablarle a Baffy": "Talk to Baffy", "Te escucho": "Listening", "Te he oído: «{}»": "I heard: \"{0}\"",
+    "Tras cada swing te escucho unos segundos. Di «buena» si quieres repetirlo. Si quieres, también hacia dónde fue («derecha», «izquierda», «por el suelo», «alta») y los metros. Para cambiar de palo: «palo hierro siete».": "After each swing I listen for a few seconds. Say \"good\" if it's one to repeat. If you like, also where it went (\"right\", \"left\", \"ground\", \"high\") and the distance. To change club: \"seven iron\".",
+    "No he podido usar el micrófono en este móvil. Marca tus buenos levantando una mano.": "I couldn't use the microphone on this phone. Mark your good ones by raising a hand.",
+    "Buena": "Good", "Quitada": "Removed", "Borrado": "Deleted",
+    "Bueno.": "Good one.", "Lo guardo": "Saved", "Marca quitada": "Mark removed",
+    "{n} bueno de {n}": "{0} good of {1}", "{n} buenos de {n}": "{0} good of {1}",
+    "Swing {n} guardado. Si ha sido buena, levanta una mano.": "Swing {0} saved. If it was a good one, raise a hand.",
+    "Marcar como bueno": "Mark as good", "Marcado como bueno": "Marked as good", "bueno": "good",
+    "Tu bueno de hoy": "Your good one today", "swing {n}": "swing {0}",
+    "Tus swings buenos": "Your good swings", "{n} de {n}": "{0} of {1}",
+    "Cuando te salga una buena, levanta una mano por encima de la cabeza un segundo y la guardo. Al final te digo qué tienen en común.": "When you hit a good one, raise a hand above your head for a second and I'll save it. At the end I'll tell you what they have in common.",
+    "Lo que hiciste": "What you did", "Lo que tienen en común": "What they have in common",
+    "En los demás, {} en {n} de {n}.": "On the rest, {0} in {1} of {2}.",
+    "En tus buenos subes el palo en {} s.": "On your good ones your backswing takes {0} s.", "En los demás, en {} s.": "On the rest, {0} s.",
+    "Tus palos de hoy": "Your clubs today", "{n} swings": "{0} swings", "1 swing": "1 swing", "{n} buenos": "{0} good", "{n} bueno": "{0} good",
+    "Media": "Average", "Media de hoy": "Today's average",
+    "Si estás en el campo de prácticas, apunta a ojo la distancia media de hoy con cada palo. La verás en tu perfil.": "If you're at the range, jot down your rough average distance with each club today. You'll see it in your profile.",
+    "Swings buenos (los marca el jugador): {n} de {n}.": "Good swings (marked by the player): {0} of {1}.",
+    "{}: media de hoy {n} {}.": "{0}: today's average {1} {2}.",
+    "Su mejor swing de hoy": "Best swing today",
+    "Tus palos": "Your clubs", "1 palo": "1 club", "{n} palos": "{0} clubs", "hace un mes, {n} {}": "a month ago, {0} {1}",
+    "{n} buenos de cada 10": "{0} good out of 10", "Distancias en {}": "Distances in {0}", "metros": "meters", "yardas": "yards",
+    "La distancia es la media que apuntas al terminar cada sesión. Los buenos son los que marcas tú.": "The distance is the average you note at the end of each session. Good swings are the ones you mark.",
     // ---------- tu evolución ----------
     "Tu evolución": "Your progress",
     "Graba tu primera sesión. Ese día queda guardado como tu punto de partida, y a la semana, al mes y a los dos meses te enseño tu swing de entonces junto al de ahora.": "Film your first session. That day is saved as your starting point, and after a week, a month and two months I'll show you your swing from then next to your swing now.",
