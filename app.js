@@ -1,13 +1,14 @@
 // Baffy · prueba técnica de cámara
 // Todo se analiza en el propio móvil con MediaPipe Pose Landmarker.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
+import { findShaft, shaftAngle } from "./club.js?v=1";
 import { CLUBS, clubName, parseSaid, canListen, listen, stopListening, say, unlockVoice, keepPalos, setPaloMeters, paloMeters, toUnit, fromUnit, unitLabel } from "./shots.js?v=1";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
 
 // Puntos del cuerpo (índices de MediaPipe Pose)
-const NOSE = 0, L_SH = 11, R_SH = 12, L_WR = 15, R_WR = 16, L_HIP = 23, R_HIP = 24, L_ANK = 27, R_ANK = 28;
+const NOSE = 0, L_SH = 11, R_SH = 12, L_EL = 13, R_EL = 14, L_WR = 15, R_WR = 16, L_HIP = 23, R_HIP = 24, L_ANK = 27, R_ANK = 28;
 
 const $ = (id) => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
@@ -103,6 +104,8 @@ function handsApart(lm) {
   return Math.hypot((lm[L_WR].x - lm[R_WR].x) * ar, lm[L_WR].y - lm[R_WR].y) / torsoLen(lm);
 }
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+// Hombro, codo y muñeca de cada brazo (izquierdo del modelo y derecho), con lo seguro que está el modelo de cada punto.
+const armPts = (lm) => [L_SH, L_EL, L_WR, R_SH, R_EL, R_WR].map((i) => ({ x: lm[i].x, y: lm[i].y, v: lm[i].visibility ?? 1 }));
 // Ancho de las imágenes guardadas de cada swing. Más ancho = repetición más nítida, pero más memoria.
 const GW = 480;
 function grab(w = GW) {
@@ -163,7 +166,8 @@ $("b-camera").onclick = async () => {
 // Delantera: zoom mínimo si el móvil lo permite. Trasera: la lente ultra gran angular si aparece en la lista;
 // si no, la trasera normal con el zoom mínimo (en los iPhone de varias lentes, el mínimo es el gran angular).
 async function openCamera() {
-  const base = { width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } };
+  // 60 imágenes por segundo si la cámara las da: en el golpe las manos avanzan unos 13 cm entre dos imágenes a 30 por segundo.
+  const base = { width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 60 } };
   const md = navigator.mediaDevices;
   let s = await md.getUserMedia({ audio: false, video: { ...base, facingMode: camMode === "rear" ? "environment" : "user" } });
   let lens = "";
@@ -198,7 +202,7 @@ async function openCamera() {
     if (caps.zoom) zoom = ` · zoom ${track.getSettings().zoom ?? "?"} (de ${caps.zoom.min} a ${caps.zoom.max})`;
   } catch {}
   const st = track.getSettings();
-  camInfo = `${track.label || "cámara"} · ${st.width}×${st.height}${turned}${zoom}${lens ? " · lente gran angular" : ""}`;
+  camInfo = `${track.label || "cámara"} · ${st.width}×${st.height}${st.frameRate ? ` · ${Math.round(st.frameRate)} img/s` : ""}${turned}${zoom}${lens ? " · lente gran angular" : ""}`;
   return s;
 }
 document.querySelectorAll("#cam-choice button").forEach((b) => (b.onclick = () => setCamMode(b.dataset.cam)));
@@ -336,7 +340,7 @@ $("b-points").onclick = () => {
   $("s-cam").classList.toggle("points", showPoints);
   $("b-points").setAttribute("aria-pressed", String(showPoints));
   $("b-points").textContent = showPoints ? "Ocultar puntos" : "Ver puntos";
-  $("cam-info").textContent = showPoints ? camInfo : "";
+  $("cam-info").textContent = showPoints ? camInfo + (fpsAvg ? ` · analizo ${Math.round(fpsAvg)} img/s` : "") : "";
 };
 
 function stopAll() {
@@ -470,6 +474,7 @@ function checks(lm, ts) {
 // Las fotos del resultado son exactamente las imágenes en las que se ha medido.
 function track(lm, ts) {
   if (!lm) return;
+  if (drill && drill.ex === "check") return trackCheck(lm, ts);
   const headOk = vis(lm[NOSE]);
   const head = headOk ? headPoint(lm) : null;
   let wr = [lm[L_WR], lm[R_WR]].filter(vis);
@@ -514,13 +519,13 @@ function track(lm, ts) {
   }
 
   // Dentro del swing: guardamos cada imagen con sus medidas.
-  const f = { ts, head, handsY: hands ? hands.y : null, handsX: hands ? hands.x : null, hipX: hip.x, hipY: hip.y, torso, shL: { x: lm[L_SH].x, y: lm[L_SH].y }, shR: { x: lm[R_SH].x, y: lm[R_SH].y }, img: frames.length < 50 ? grab(GW) : null };
+  const f = { ts, head, handsY: hands ? hands.y : null, handsX: hands ? hands.x : null, hipX: hip.x, hipY: hip.y, torso, shL: { x: lm[L_SH].x, y: lm[L_SH].y }, shR: { x: lm[R_SH].x, y: lm[R_SH].y }, arm: armPts(lm), img: frames.length < 50 ? grab(GW) : null };
   frames.push(f);
   if (hands) maxApart = Math.max(maxApart, handsApart(lm));
 
   if (!frozenAt) {
     // Subida: buscamos el punto más alto de las manos.
-    if (hands && head && (!top || hands.y < top.handsY)) top = f;
+    if (hands && head && (!top || hands.y < top.handsY)) { top = f; if (!f.img && drill && drill.ex === "pausa") f.img = grab(GW); } // en la pausa, la imagen de arriba hace falta para ver el palo
     // La bajada empieza cuando las manos han caído medio tronco desde arriba,
     // o cuando reaparecen arriba al otro lado del cuerpo (se nos escapó la bajada).
     const dropped = top && hands && hands.y > top.handsY + 0.5 * torso;
@@ -533,7 +538,7 @@ function track(lm, ts) {
     const upAgain = hands && low && ts - low.ts > 120 && hands.y < sh.y;
     if (upAgain || ts - frozenAt > 700) return finish(ts, false);
   }
-  if (ts - swingStart > 5000) notASwing("No he visto el final del swing.");
+  if (ts - swingStart > (drill && drill.ex === "pausa" ? 8000 : 5000)) notASwing("No he visto el final del swing.");
 }
 
 function finish(ts, missedDown) {
@@ -552,7 +557,7 @@ function finish(ts, missedDown) {
   top = frames.find((f) => f.head && f.handsY !== null && f.ts <= top.ts && f.handsY <= top.handsY + 0.04 * f.torso) || top;
 
   const down = imp.ts - top.ts, scale = imp.torso / addr.torso;
-  if (down > 900) return notASwing("Eso no parecía un swing: la bajada ha sido muy lenta.");
+  if (down > (drill && drill.ex === "pausa" ? 4000 : 900)) return notASwing("Eso no parecía un swing: la bajada ha sido muy lenta."); // en la pausa, la parada arriba cuenta dentro
   if (Math.abs(imp.hipX - addr.hipX) > 0.18 || scale < 0.75 || scale > 1.3) return notASwing("Te has movido del sitio. Colócate y dale otra vez.");
   if (maxApart > 0.9) return notASwing("Eso no parecía un swing.");
   saveSwing(top, imp, apex);
@@ -575,6 +580,13 @@ const UP_CM = 5, DOWN_CM = -8, SWAY = 0.15, HANG = 0.02, TURN = 0.65, FACE_ON = 
 // y cuánto se acerca la cadera a la bola en el golpe. Ritmo: subida entre bajada (los buenos, cerca de 3) y cuánto cambia la subida entre swings.
 // Todo PROVISIONAL: sin profesional grabado desde atrás y sin validar por un profesor.
 const LEAN_MIN = 25, LEAN_MAX = 50, CLOSE_CM = 8, TEMPO_MIN = 2, TEMPO_VAR = 0.2, TEMPO_SWINGS = 6, START = 0.06;
+// El palo, deducido del cuerpo (de frente). PROVISIONAL, sin swing con el fallo para calibrar:
+// brazo de delante encogido si, en las imágenes de hasta 0,14 s después del golpe, el codo se dobla por debajo de 150° (Vicente: 161-175°);
+// manos por detrás si, con un hierro, llegan al golpe por detrás de donde estaban al colocarse. Solo se mide a 45 imágenes por segundo o más,
+// y por ahora es un dato, no un fallo (ver DATA_ONLY).
+const WING = 150, FLIP = 0, FLIP_FPS = 45;
+// Palo elegido (lo guarda el selector de palo en baffy.club): hierros, wedges e híbrido golpean bajando; driver y maderas, no.
+const clubGroup = (c) => (!c ? "" : /^(dr|w\d)$/.test(c) ? "madera" : "hierro");
 const FAULTS = {
   tall: { title: "Inclínate desde la cadera", seen: "Te colocas muy de pie", tech: "upright posture at address", image: "La reverencia. Antes de empezar, hazle una pequeña reverencia a la bola.",
           ball: "Sin inclinación los brazos no tienen sitio y el palo pasa por encima de la bola.", drill: "Un palo pegado a la espalda: toca cabeza, espalda y trasero. Inclínate sin que se despegue y dobla un poco las rodillas.", fits: "suelo" },
@@ -594,12 +606,19 @@ const FAULTS = {
   // Corto si arriba siguen midiendo más del 65 % de su ancho al colocarte (referencia de un profesional: 48 %; Vicente: 73-80 %; profesional: 57 %).
   turn: { title: "Enseña la espalda", seen: "Giras poco los hombros", tech: "restricted shoulder turn", image: "La espalda al objetivo. Arriba, alguien que esté en el objetivo te ve la espalda.",
           ball: "Te falta distancia.", drill: "Palo cruzado sobre el pecho. Gira hasta que apunte a la bola. 10 veces.", fits: null },
+  // El palo, deducido del cuerpo: van después del peso y el giro.
+  wing: { title: "Estira los brazos después de la bola", seen: "Encoges el brazo de delante tras el golpe", tech: "chicken wing", image: "Siente que los dos brazos se estiran hacia el objetivo después de la bola.",
+          ball: "Por eso pierdes metros y la bola se te abre.", drill: "Medios swings, de cadera a cadera. Después de la bola, para con los dos brazos estirados apuntando al objetivo, un segundo. 10 sin bola y 10 con bola.", fits: "derecha" },
+  flip: { title: "Las manos primero", seen: "La cabeza del palo adelanta a tus manos", tech: "early release / flip", image: "Siente que la empuñadura llega a la bola antes que la cabeza del palo.",
+          ball: "Por eso la bola sale floja o tocas tierra antes.", drill: "Medios swings con un hierro. En el golpe, las manos por delante de la bola y la empuñadura apuntando a tu cadera izquierda. Para ahí un segundo. 10 veces.", fits: "suelo" },
   // El ritmo no es de un swing: se mira en la sesión entera (ver sessionStats) y va el último.
   tempo: { title: "Sube sin prisa", seen: "Subes con prisa", tech: "tempo", image: "Uno, dos, tres... ya. Cuentas tres al subir y «ya» al pegar.",
            ball: "Si cada swing lleva un ritmo distinto, el contacto también cambia: un golpe bueno y otro malo.", drill: "Cinco medios swings contando en voz alta «uno, dos, tres» al subir y «ya» al bajar. Después, cinco enteros con la misma cuenta.", fits: null },
 };
 // El giro de hombros es una estimación: se mide y se enseña, pero no se recomienda como fallo hasta que lo valide un profesor.
-const DATA_ONLY = new Set(["turn"]);
+// Las manos en el golpe, también: en los vídeos de Vicente salen por detrás en los 7 swings (de 3 a 30 cm), y sin un swing grabado
+// a 60 imágenes por segundo ni uno con el fallo hecho a propósito no se puede saber si es verdad o es el error de la medida.
+const DATA_ONLY = new Set(["turn", "flip"]);
 const REAL = Object.keys(FAULTS).filter((k) => !DATA_ONLY.has(k));
 window.BaffyFaults = FAULTS; // para que el perfil nombre cada problema igual que el resumen
 const fmt = (v) => (v > 0 ? `+${v}` : `${v}`) + " cm";
@@ -631,22 +650,50 @@ function saveSwing(topF, impF, apexF) {
   const apexTs = held.length ? (held[0].ts + held[held.length - 1].ts) / 2 : ap.ts, near = (h) => Math.hypot((h.x - addr.restX) * ar, h.y - addr.restY) < START * addr.torso;
   const startF = [...hist, ...frames.filter((f) => f.handsY !== null).map((f) => ({ ts: f.ts, x: f.handsX, y: f.handsY }))].filter((h) => h.ts < apexTs && near(h)).pop();
   const upMs = Math.round(apexTs - (startF ? startF.ts : addr.ts)), downMs = Math.round(impF.ts - apexTs);
+  const holdMs = held.length ? Math.round(held[held.length - 1].ts - held[0].ts) : 0; // cuánto se quedan quietas las manos arriba (la pausa)
+  // Brazo de delante justo después del golpe (el "ala de pollo"), solo de frente.
+  // El brazo de delante es el del hombro que está del lado del objetivo al colocarte: así no importa si la imagen llega en espejo.
+  const lead = (addr.shL.x - addr.shR.x) * dir > 0 ? 0 : 3; // 0: brazo izquierdo del modelo; 3: derecho
+  const elbowAt = (f) => {
+    const [s0, e0, w0] = f.arm.slice(lead, lead + 3);
+    if (Math.min(s0.v, e0.v, w0.v) < 0.3) return null;
+    const v1 = [(s0.x - e0.x) * ar, s0.y - e0.y], v2 = [(w0.x - e0.x) * ar, w0.y - e0.y];
+    const c = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1);
+    return { deg: Math.round((Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI), f, s0, e0, w0 };
+  };
+  const afterImp = frames.filter((f) => f.arm && f.ts > impF.ts && f.ts - impF.ts <= 140).map(elbowAt).filter(Boolean);
+  const wingAt = afterImp.length ? [...afterImp].sort((a, b) => a.deg - b.deg)[Math.floor(afterImp.length / 2)] : null; // el del medio
+  const wingV = faceOn && wingAt ? wingAt.deg : 0;
+  // Manos en el golpe frente a donde estaban al colocarte, hacia el objetivo, solo de frente.
+  // El golpe se afina con las imágenes de alrededor (donde las manos están más bajas), y la posición se interpola.
+  const iI = frames.indexOf(impF), fa = frames[iI - 1], fb = frames[iI + 1];
+  let impX = impF.handsX;
+  if (fa && fb && fa.handsY !== null && fb.handsY !== null && impF.handsY !== null) {
+    const den = fa.handsY - 2 * impF.handsY + fb.handsY, t = den ? Math.max(-1, Math.min(1, (fa.handsY - fb.handsY) / (2 * den))) : 0; // vértice de la parábola, en imágenes
+    impX = t < 0 ? impF.handsX + (impF.handsX - fa.handsX) * t : impF.handsX + (fb.handsX - impF.handsX) * t;
+  }
+  const aheadV = faceOn && impX !== null ? (((impX - addr.restX) * ar) / addr.torso) * dir : 0; // en troncos; positivo = manos por delante
+  const group = clubGroup(club);
+  const flipSure = fpsAvg >= FLIP_FPS; // con menos imágenes por segundo el error es tan grande como lo que se mide
   const flags = { tall: !faceOn && lean < LEAN_MIN, crouch: !faceOn && lean > LEAN_MAX, up: up >= UP_CM, down: up < UP_CM && riseTop <= DOWN_CM, close: !faceOn && closeV >= CLOSE_CM,
-                  sway: faceOn && swayV <= -SWAY, hang: faceOn && hangV <= HANG, turn: faceOn && turnV > TURN };
-  const vals = { tall: lean, crouch: lean, up, down: riseTop, close: closeV, sway: hipCm(-swayV), hang: hipCm(hangV), turn: Math.round(turnV * 100), upMs, downMs };
+                  sway: faceOn && swayV <= -SWAY, hang: faceOn && hangV <= HANG, turn: faceOn && turnV > TURN,
+                  wing: faceOn && !!wingV && wingV < WING, flip: faceOn && group === "hierro" && flipSure && aheadV < FLIP };
+  const vals = { tall: lean, crouch: lean, up, down: riseTop, close: closeV, sway: hipCm(-swayV), hang: hipCm(hangV), turn: Math.round(turnV * 100), upMs, downMs,
+                 holdMs, wing: wingV, flip: faceOn ? hipCm(aheadV) : 0, club, group, flipSure };
 
   // Una sola idea por swing: la primera por prioridad.
   const kind = REAL.find((k) => flags[k]) || "ok";
   const F = FAULTS[kind];
   // Sin fallo: se dice lo que ha salido bien de lo mirado en este swing (hasta dos cosas).
   const goods = (faceOn
-    ? [!flags.sway && "Giras sin irte hacia atrás.", !flags.hang && lr("Pasas el peso al pie izquierdo."), "Mantienes la altura y no te levantas antes del golpe."]
+    ? [!flags.sway && "Giras sin irte hacia atrás.", !flags.hang && lr("Pasas el peso al pie izquierdo."), wingV && !flags.wing && "Después del golpe tus brazos siguen estirados hacia el objetivo.", "Mantienes la altura y no te levantas antes del golpe."]
     : [!flags.tall && !flags.crouch && `Te colocas bien, con la espalda a ${lean}°.`, !flags.close && "Dejas sitio a las manos en el golpe.", "Mantienes la altura y no te levantas antes del golpe."]).filter(Boolean).slice(0, 2);
   const title = F ? lr(F.title) + "." : "Bien hecho.";
   const text = F ? lr(F.image) : goods.join(" ");
   const ball = F ? F.ball : "";
   const short = { up: `Subes ${fmt(up)}`, down: `Bajas ${fmt(riseTop)}`, sway: `Te vas atrás ${vals.sway} cm`, hang: "Te quedas atrás", turn: "Giro corto", ok: "Cabeza quieta",
-                  tall: "Muy de pie al colocarte", crouch: "Muy agachado al colocarte", close: `Te acercas ${closeV} cm a la bola` }[kind];
+                  tall: "Muy de pie al colocarte", crouch: "Muy agachado al colocarte", close: `Te acercas ${closeV} cm a la bola`,
+                  wing: `Brazo encogido tras el golpe (${wingV}°)`, flip: "El palo adelanta a tus manos" }[kind];
   const fps = Math.round(fpsAvg);
   const hint = (fps && fps < 14
     ? `Tu móvil está analizando unas ${fps} imágenes por segundo, así que la imagen del golpe puede ir un pelín adelantada o atrasada. `
@@ -661,20 +708,23 @@ function saveSwing(topF, impF, apexF) {
     sway: hipM(topF, vals.sway), hang: hipM(impF, vals.hang), ok: headM(topF, riseTop), close: hipM(impF, closeV),
     tall: { axis: "lean", a: [addr.hip, addr.sh], end: { x: addr.head.x, y: addr.head.y }, cm: lean, frame: { img: addr.img, ts: addr.ts } },
     turn: { axis: "turn", a: [addr.shL, addr.shR], b: [topF.shL, topF.shR], end: { x: topF.head.x, y: topF.head.y }, cm: 0, frame: topF },
+    flip: { axis: "x", line: addr.restX, off: 0, end: { x: impX ?? impF.handsX ?? addr.restX, y: impF.handsY ?? addr.restY }, cm: vals.flip, frame: impF },
   };
+  if (wingAt) M.wing = { axis: "arm", a: [wingAt.s0, wingAt.e0, wingAt.w0], end: { x: wingAt.e0.x, y: wingAt.e0.y }, cm: wingAt.deg, frame: wingAt.f };
   M.crouch = M.tall;
   const LABEL = { up: (m) => `Aquí has subido ${m.cm} cm`, down: (m) => `Aquí has bajado ${-m.cm} cm`, sway: (m) => `Aquí te has ido ${m.cm} cm atrás`,
                   hang: () => "Aquí tu cadera sigue donde empezó", close: (m) => `Aquí te has acercado ${m.cm} cm a la bola`,
-                  tall: () => "Al colocarte, tu espalda está casi recta", crouch: () => "Al colocarte, estás muy echado hacia delante", turn: () => "Aquí tus hombros han girado poco", ok: () => "Arriba, tu cabeza sigue a su altura" };
+                  tall: () => "Al colocarte, tu espalda está casi recta", crouch: () => "Al colocarte, estás muy echado hacia delante", turn: () => "Aquí tus hombros han girado poco", ok: () => "Arriba, tu cabeza sigue a su altura",
+                  wing: () => "Aquí tu brazo de delante se encoge", flip: () => "Aquí tus manos van por detrás de donde empezaron" };
   const still = (m) => {
     if (!m.frame.img) return "";
     const c = document.createElement("canvas"); c.width = m.frame.img.width; c.height = m.frame.img.height;
     const x = c.getContext("2d"); x.drawImage(m.frame.img, 0, 0); paint(x, c.width, c.height, m, 1, true);
     return c.toDataURL("image/jpeg", 0.85);
   };
-  const stills = {}; REAL.forEach((k) => { if (flags[k]) stills[k] = still(M[k]); });
+  const stills = {}; REAL.forEach((k) => { if (flags[k] && M[k]) stills[k] = still(M[k]); });
   // Para el antes y el después del perfil: la misma imagen, con su línea, cuando un problema que se está trabajando sale bien.
-  const after = {}; (window.BaffyProfile?.watching?.(faceOn ? "front" : "side") || []).forEach((k) => { if (!flags[k] && M[k] && M[k].frame.img) after[k] = still(M[k]); });
+  const after = {}; (window.BaffyProfile?.watching?.(faceOn ? "front" : "side") || []).forEach((k) => { if (!flags[k] && M[k] && M[k].frame.img && (k !== "flip" || (group === "hierro" && flipSure))) after[k] = still(M[k]); });
 
   // Vídeo corto para enseñarlo "como un profesor": de la colocación al momento del fallo.
   const m = M[kind], target = m.frame;
@@ -704,8 +754,10 @@ function saveSwing(topF, impF, apexF) {
     try { localStorage.setItem("baffy.best2", JSON.stringify(best)); } catch {}
   }
 
+  // En el ejercicio de la pausa hace falta la imagen de arriba del todo, con las manos y los antebrazos, para buscar el palo.
+  const exTop = drill && drill.ex === "pausa" && ap.img ? { img: ap.img, hands: { x: ap.handsX, y: ap.handsY }, torso: ap.torso, arm: ap.arm } : null;
   const sw = {
-    n: swingCount, id, kind, title, text, ball, short, hint, riseTop, riseImp, clip, flags, vals, stills, after, faceOn, vs, isBest, score,
+    n: swingCount, id, kind, title, text, ball, short, hint, riseTop, riseImp, clip, flags, vals, stills, after, faceOn, vs, isBest, score, exTop,
     club, good: false, shot: null, dist: 0, ref, vsKey, mine,
     imgs: [mark(addr.img, addr.head, addr.head), mark(topF.img, addr.head, topF.head), mark(impF.img, addr.head, impF.head)],
   };
@@ -738,6 +790,16 @@ function paint(x, W, H, m, a, gap) {
     const [h, s] = m.a.map((p) => [mx(p.x) * W, p.y * H]);
     x.beginPath(); x.moveTo(h[0], h[1]); x.lineTo(h[0], h[1] + (s[1] - h[1]) * a); x.stroke();
     if (gap) { x.setLineDash([]); x.lineWidth = 4 * u; x.beginPath(); x.moveTo(h[0], h[1]); x.lineTo(s[0], s[1]); x.stroke(); pill(m.cm + "°", (h[0] + s[0]) / 2 + (s[0] > h[0] ? -1 : 1) * S * 0.16, s[1] - S * 0.06); }
+  } else if (m.axis === "arm") {
+    // Brazo de delante: línea recta del hombro a la muñeca (discontinua, el brazo estirado) y el brazo de verdad por el codo (continua), con sus grados.
+    const [s0, e0, w0] = m.a.map((p) => [mx(p.x) * W, p.y * H]);
+    x.beginPath(); x.moveTo(s0[0], s0[1]); x.lineTo(s0[0] + (w0[0] - s0[0]) * a, s0[1] + (w0[1] - s0[1]) * a); x.stroke();
+    if (gap) { x.setLineDash([]); x.lineWidth = 4 * u; x.beginPath(); x.moveTo(s0[0], s0[1]); x.lineTo(e0[0], e0[1]); x.lineTo(w0[0], w0[1]); x.stroke(); pill(m.cm + "°", e0[0] + (e0[0] > W / 2 ? 1 : -1) * S * 0.14, e0[1]); }
+  } else if (m.axis === "shaft") {
+    // El palo: la línea de referencia (discontinua, horizontal desde las manos) y el palo visto o marcado (continua), con sus grados.
+    const h = [m.a[0].x * W, m.a[0].y * H], c = [m.a[1].x * W, m.a[1].y * H], L = Math.hypot(c[0] - h[0], c[1] - h[1]), sg = c[0] >= h[0] ? 1 : -1;
+    x.beginPath(); x.moveTo(h[0], h[1]); x.lineTo(h[0] + sg * L * a, h[1]); x.stroke();
+    if (gap) { x.setLineDash([]); x.lineWidth = 4 * u; x.strokeStyle = "#E8C547"; x.beginPath(); x.moveTo(h[0], h[1]); x.lineTo(c[0], c[1]); x.stroke(); pill(m.cm + "°", (h[0] + c[0]) / 2, Math.min(h[1], c[1]) - S * 0.07); }
   } else if (m.axis === "turn") {
     // Línea de hombros al empezar (discontinua) y, arriba del swing, la de ahora (continua): si casi miden lo mismo, has girado poco.
     const P = (p) => [mx(p.x) * W, p.y * H], [a0, a1] = m.a.map(P), [b0, b1] = m.b.map(P);
@@ -1004,7 +1066,7 @@ function openSummary() {
 
 // Lo que sale bien: hasta dos frases, solo de medidas vistas en la vista grabada y que salen bien en más de la mitad de los swings.
 // Se eligen las más alejadas de lo que hay que arreglar (si el fallo es de cabeza, se elogia cadera o ritmo).
-const ZONE = { up: "cabeza", down: "cabeza", sway: "cadera", hang: "cadera", close: "cadera", tall: "postura", crouch: "postura", tempo: "ritmo", turn: "giro" };
+const ZONE = { up: "cabeza", down: "cabeza", sway: "cadera", hang: "cadera", close: "cadera", tall: "postura", crouch: "postura", tempo: "ritmo", turn: "giro", wing: "palo", flip: "palo" };
 function goodThings(st) {
   const n = swings.length; if (!n || !st.enough) return [];
   const front = swings.filter((s) => s.faceOn).length > n / 2;
@@ -1015,6 +1077,7 @@ function goodThings(st) {
     tp && tp.n >= TEMPO_SWINGS && front && !tp.rushed && !tp.uneven && { z: "ritmo", t: `Tu ritmo es constante: subes en ${secs(tp.up)} s y bajas en ${secs(tp.down)} s.` },
     front && fine("sway") && { z: "cadera", t: "Giras sin irte hacia atrás." },
     front && fine("hang") && { z: "cadera", t: lr("Pasas el peso al pie izquierdo.") },
+    front && fine("wing") && swings.some((s) => s.vals.wing) && { z: "palo", t: "Después del golpe tus brazos siguen estirados hacia el objetivo." },
     !front && fine("close") && { z: "cadera", t: "Dejas sitio a las manos en el golpe." },
     !front && fine("tall") && fine("crouch") && leans.length && { z: "postura", t: `Te colocas bien, con la espalda a ${lean}°.` },
     fine("down") && { z: "cabeza", t: "Mantienes la altura mientras subes el palo." },
@@ -1032,7 +1095,7 @@ function heroSwing(st) {
   const top = st.seen[0] || st.early;
   if (top && top.k !== "tempo") {
     const hit = withClip.filter((s) => s.kind === top.k);
-    const sev = (s) => Math.abs(s.vals[top.k] || 0);
+    const sev = (s) => (top.k === "wing" ? 180 - (s.vals.wing || 180) : top.k === "flip" ? -(s.vals.flip || 0) : Math.abs(s.vals[top.k] || 0));
     if (hit.length) return [...hit].sort((a, b) => sev(b) - sev(a))[0];
   }
   return [...withClip].sort((a, b) => dev(a) - dev(b))[0];
@@ -1106,6 +1169,10 @@ function renderSummary() {
   });
   if (showSeen) localStorage.setItem("baffy.focus", JSON.stringify(chosen));
   $("b-more").textContent = practiceList().length ? "Practicar esto ahora" : "Seguir practicando";
+  // Los ejercicios del palo: siempre a mano, porque el palo solo se ve con el swing parado.
+  $("sum-ex").innerHTML = n ? `<div class="sum-card ex-card"><p class="sum-label">Ejercicios con el palo</p><p class="sum-note">Con el palo parado sí lo veo: te digo si lo haces bien y dónde queda el palo.</p>
+    <div class="btn-row"><button class="btn small ghost" data-ex="pausa">La pausa</button><button class="btn small ghost" data-ex="check">El checkpoint</button></div></div>` : "";
+  document.querySelectorAll("#sum-ex [data-ex]").forEach((b) => (b.onclick = () => { window.BaffyProfile?.flushCeremony?.(); startExercise(b.dataset.ex); }));
   renderDetail(st, n, prev, showSeen);
 
   // La imagen clave de la sesión, para la portada.
@@ -1116,6 +1183,18 @@ function renderSummary() {
   show("s-summary");
   $("s-summary").scrollTop = keep;
   if (fresh && hero) playClip(hero, sumView);
+}
+
+// Manos en el golpe: solo con un hierro, de frente y con imágenes de sobra para saber dónde estaban justo al golpear.
+function handsRow(front, n) {
+  const name = "Manos en el golpe";
+  if (!front) return `<li class="na"><span>${name}</span><em>Hace falta grabarte de frente</em></li>`;
+  const irons = swings.filter((s) => s.faceOn && s.vals.group === "hierro"), woods = swings.filter((s) => s.faceOn && s.vals.group === "madera");
+  if (!irons.length) return `<li class="${woods.length ? "info" : "na"}"><span>${name}</span><em>${woods.length ? "Con el driver deja que el palo pase. Aquí no hace falta adelantar las manos." : "Elige el palo antes de empezar y lo miro con los hierros"}</em></li>`;
+  const sure = irons.filter((s) => s.vals.flipSure);
+  if (!sure.length) return `<li class="info"><span>${name}</span><em>Tu móvil me da ${Math.round(fpsAvg) || "pocas"} imágenes por segundo: con menos de ${FLIP_FPS} no sé dónde estaban justo al golpear</em></li>`;
+  const cm = Math.round(median(sure.map((s) => s.vals.flip)));
+  return `<li class="info"><span>${name}</span><em>${cm < 0 ? `${-cm} cm por detrás` : `${cm} cm por delante`} de donde empezaron, con el hierro (estimación)</em></li>`;
 }
 
 // Todo el análisis: lo que no cabe en el resumen.
@@ -1155,7 +1234,8 @@ function renderDetail(st, n, prev, showSeen) {
   $("sum-looked").innerHTML = n ? `<p class="sum-section">Lo que he mirado</p><ul class="looked">` + posture +
     row("Cabeza al subir el palo", "down") + row("Cabeza en el golpe", "up") + row("Cadera hacia la bola", "close", "side") +
     row("Cadera al subir el palo", "sway", "front") + row("Cadera en el golpe", "hang", "front") + turnRow() + tempo +
-    `</ul><p class="sum-note">${front ? "Grábate también desde atrás para que mire tu postura y si te acercas a la bola. " : "Grábate también de frente para que mire la cadera a los lados y el giro. "}Todavía no sé mirar cómo coges el palo ni el palo.</p>` : "";
+    (front && !swings.some((s) => s.vals.wing) ? `<li class="na"><span>Brazo después del golpe</span><em>No te he visto bien el brazo</em></li>` : row("Brazo después del golpe", "wing", "front")) + handsRow(front, n) +
+    `</ul><p class="sum-note">${front ? "Grábate también desde atrás para que mire tu postura y si te acercas a la bola. " : "Grábate también de frente para que mire la cadera a los lados, el giro y el brazo. "}Todavía no sé mirar cómo coges el palo. El palo lo miro en los ejercicios de la pausa y el checkpoint.</p>` : "";
 
   // Profesor: se pregunta una vez. Si tiene, la hoja para la clase va la primera.
   const coach = localStorage.getItem("baffy.coach");
@@ -1193,9 +1273,11 @@ function renderDetail(st, n, prev, showSeen) {
 // Después del resumen: diez bolas pensando en una sola cosa. Baffy mira solo eso, avisa con un sonido en cada swing
 // (dos agudos: bien; uno grave: mal) y al final compara con lo de antes del bloque.
 const DRILL_BALLS = 10;
-const VIEW_NEED = { sway: "front", hang: "front", turn: "front", tempo: "front", close: "side", tall: "side", crouch: "side" };
-const DRILL_OK = { up: "sin levantarte", down: "sin bajar la cabeza", sway: "sin irte atrás", hang: "pasando el peso al pie izquierdo", close: "dejando sitio a las manos", tall: "con buena postura", crouch: "con buena postura", tempo: "subiendo sin prisa" };
-const DRILL_BAD = { up: "Te has levantado", down: "Has bajado", sway: "Te has ido atrás", hang: "Te has quedado atrás", close: "Te has acercado", tall: "Revisa la postura", crouch: "Revisa la postura", tempo: "Con prisa" };
+const VIEW_NEED = { sway: "front", hang: "front", turn: "front", tempo: "front", close: "side", tall: "side", crouch: "side", wing: "front", flip: "front", check: "front" };
+const DRILL_OK = { up: "sin levantarte", down: "sin bajar la cabeza", sway: "sin irte atrás", hang: "pasando el peso al pie izquierdo", close: "dejando sitio a las manos", tall: "con buena postura", crouch: "con buena postura", tempo: "subiendo sin prisa",
+                   wing: "con los brazos estirados", flip: "con las manos primero", pausa: "parando arriba", check: "en el sitio" };
+const DRILL_BAD = { up: "Te has levantado", down: "Has bajado", sway: "Te has ido atrás", hang: "Te has quedado atrás", close: "Te has acercado", tall: "Revisa la postura", crouch: "Revisa la postura", tempo: "Con prisa",
+                    wing: "Has encogido el brazo", flip: "El palo ha adelantado a las manos" };
 let drill = null, drillLog = [];
 // Un swing sale bien para el bloque si no tiene ese fallo. El ritmo, si la subida dura al menos el doble que la bajada.
 const drillOk = (k, s) => (k === "tempo" ? s.vals.upMs >= TEMPO_MIN * s.vals.downMs : !s.flags[k]);
@@ -1210,7 +1292,7 @@ function drillHead() {
   const h = $("cam-drill");
   h.hidden = !drill;
   $("s-cam").classList.toggle("drilling", !!drill);
-  if (drill) h.textContent = `${lr(FAULTS[drill.k].title)} · ${drill.done} de ${drill.target}`;
+  if (drill) h.textContent = `${lr(DX(drill.k).title)} · ${drill.done} de ${drill.target}`;
   updateCount();
 }
 function startDrill(ks, again) {
@@ -1229,9 +1311,10 @@ function startDrill(ks, again) {
   show("s-drill-intro");
 }
 $("b-drill-go").onclick = () => { setMode("seguida"); drillHead(); resume(); };
-$("b-drill-skip").onclick = () => { drill = null; drillHead(); renderSummary(); };
+$("b-drill-skip").onclick = () => { drill = null; cp = null; drillHead(); renderSummary(); };
 
 function drillSwing(sw) {
+  if (drill.ex) return pauseSwing(sw);
   sw.block = drillLog.length + 1;
   if (!viewFits(drill.k, sw)) {
     swings.pop(); // no cuenta: desde esta vista no se ve
@@ -1250,12 +1333,14 @@ function drillSwing(sw) {
 }
 function endBlock() {
   if (!drill) return;
-  running = false; drill.ended = true;
+  running = false; drill.ended = true; cp = null;
   if (!drill.done) { drill = null; drillHead(); return renderSummary(); }
+  if (drill.ex === "check") return exerciseResult(); // en el checkpoint no se golpea la bola
   askBall();
 }
 const drillView = { scr: $("s-drill-result"), canvas: $("dr-canvas"), cap: $("dr-cap"), again: $("b-dr-replay"), reveal: false };
 function drillResult() {
+  if (drill.ex) return exerciseResult();
   const d = drill, X = FAULTS[d.k];
   drillLog.push({ k: d.k, n: d.done, ok: d.ok, before: d.before, ball: ballAnswer });
   saveBlocks();
@@ -1276,6 +1361,172 @@ function drillResult() {
   show("s-drill-result");
   if (hero && hero.clip) playClip(hero, drillView);
 }
+// ---------- ejercicios del palo: la pausa y el checkpoint ----------
+// En un swing normal el palo va demasiado rápido para la cámara. En estos dos ejercicios se para, y ahí sí se ve:
+// Baffy comprueba con el cuerpo que el ejercicio se hace bien y busca la varilla en la imagen parada (de frente).
+// Si no la encuentra, al terminar el jugador la marca con el dedo. Ejercicios y textos sin validar por un profesor.
+const EXERCISES = {
+  pausa: { title: "La pausa", image: "Subes, paras un segundo arriba del todo y luego bajas y golpeas.", why: "Ordena la bajada: primero las piernas, luego los brazos.",
+           drill: "Cuenta «uno» arriba antes de bajar. Primero sin bola y después con bola.", target: 6 },
+  check: { title: "El checkpoint", image: "Subes hasta que las manos llegan a la altura de la cadera y paras ahí, con el palo tumbado.", why: "Controla por dónde sube el palo.",
+           drill: "Para un segundo con el palo paralelo al suelo, vuelve a colocarte y repite. No hace falta bola.", target: 6 },
+};
+const DX = (k) => FAULTS[k] || EXERCISES[k];
+// La pausa vale si las manos se quedan quietas arriba al menos 0,6 s. Arriba, el palo se pasa de la horizontal si la cabeza del palo
+// queda más de 10° por debajo de las manos. En el checkpoint, el palo va tumbado si no se separa más de 20° de la horizontal, y las manos
+// tienen que parar cerca de la altura de la cadera (de 0,35 troncos por encima a 0,3 por debajo). Todo PROVISIONAL.
+const PAUSE_MS = 600, PAST_DEG = 10, FLAT_DEG = 20, CP_UP = 0.35, CP_DOWN = 0.3, CP_AWAY = 0.4;
+let cp = null; // el checkpoint en marcha: dónde te colocaste y si ya se ha medido esta repetición
+
+function startExercise(k) {
+  const E = EXERCISES[k];
+  drill = { ex: k, ks: [k], k, target: E.target, done: 0, ok: 0, reps: [], from: swings.length, ended: false, before: { ok: 0, n: 0 } };
+  cp = null;
+  $("di-over").textContent = `Ejercicio con el palo · ${E.target} repeticiones`;
+  $("di-title").textContent = E.title + ".";
+  $("di-image").textContent = E.image;
+  $("di-drill").textContent = `${E.why} ${E.drill}`;
+  $("di-how").textContent = k === "pausa"
+    ? "En cada swing miro si paras arriba y, si te grabas de frente, dónde queda el palo: dos pitidos agudos si está bien, uno grave si no."
+    : "Cada vez que pares con las manos a la altura de la cadera miro dónde queda el palo: dos pitidos agudos si está bien, uno grave si no.";
+  const front = swings.length ? swings[swings.length - 1].faceOn : true;
+  $("di-view").textContent = k === "check" && !front ? "Para esto, pon el móvil de frente a ti." : k === "pausa" && !front ? "Desde atrás miro la pausa. Para ver el palo, grábate de frente." : "";
+  $("b-drill-go").textContent = `Empezar · ${E.target} repeticiones`;
+  show("s-drill-intro");
+}
+
+// El palo en una imagen parada: lo busca, lo pinta y lo mide. hands en coordenadas de 0 a 1; arm, los puntos de los brazos (para no confundirlos con el palo).
+function shaftOn(img, hands, torso, arm) {
+  const W = img.width, H = img.height, ar = W / H;
+  const avoid = (arm || []).filter((p, i) => i % 3 === 1 && p.v > 0.3).map((e) => Math.atan2((e.y - hands.y) * H, (e.x - hands.x) * W)); // hacia los codos van los antebrazos
+  const r = findShaft(img, hands, torso * H, avoid); // torso viene en alturas de imagen
+  return r.found ? { found: true, end: r.end, ...shaftAngle(hands, r.end, ar), sure: r.sure } : { found: false };
+}
+function shaftStill(img, hands, sh) {
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+  const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  if (sh && sh.found) paint(x, c.width, c.height, { axis: "shaft", a: [hands, sh.end], cm: sh.deg }, 1, true);
+  return c.toDataURL("image/jpeg", 0.85);
+}
+function repFeedback(ok, bad, sub) {
+  drill.done++; if (ok) drill.ok++;
+  const tail = `${drill.ok} de ${drill.done} ${DRILL_OK[drill.k]}`;
+  if (ok) { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Bien", sub ? `${sub} · ${tail}` : tail); }
+  else { tone(330, 350); setCam("bad", "x", bad, sub ? `${sub} · ${tail}` : tail); }
+  drillHead();
+  if (drill.done >= drill.target) setTimeout(endBlock, 1400);
+}
+
+// La pausa: el swing se analiza como siempre y aquí se mira la parada y el palo arriba. No cuenta para los fallos de la sesión.
+function pauseSwing(sw) {
+  swings.pop(); updateCount();
+  const holdOk = sw.vals.holdMs >= PAUSE_MS, t = sw.exTop;
+  const sh = sw.faceOn && t ? shaftOn(t.img, t.hands, t.torso, t.arm) : null;
+  const past = !!(sh && sh.found && sh.below && sh.deg > PAST_DEG);
+  const rep = { ok: holdOk && !past, holdMs: sw.vals.holdMs, sh, past, faceOn: sw.faceOn, hands: t && t.hands, img: t && t.img, still: t ? shaftStill(t.img, t.hands, sh) : "", sw };
+  rep.mark = !!(sw.faceOn && t && !(sh && sh.found)); // de frente y sin palo visto: se puede marcar con el dedo al terminar
+  drill.reps.push(rep);
+  if (!holdOk) return repFeedback(false, "No has parado", "Cuenta «uno» arriba antes de bajar");
+  if (past) return repFeedback(false, "El palo se pasa", "Arriba el palo se te cae por detrás. Para un poco antes");
+  repFeedback(true, "", sh && !sh.found ? "Has parado arriba. No veo bien el palo" : "Has parado arriba. Ahora baja sin prisa");
+}
+
+// El checkpoint: no es un swing. Te colocas, subes hasta que las manos llegan a la cadera y paras; ahí se mide.
+function trackCheck(lm, ts) {
+  const head = vis(lm[NOSE]) ? headPoint(lm) : null;
+  const wr = [lm[L_WR], lm[R_WR]].filter((p) => p && (p.visibility ?? 1) > 0.2);
+  if (!head || !wr.length) return;
+  const hands = wr.length === 2 ? mid(wr[0], wr[1]) : wr[0];
+  const hip = mid(lm[L_HIP], lm[R_HIP]), sh = mid(lm[L_SH], lm[R_SH]), torso = torsoLen(lm), ar = (video.videoWidth || 9) / (video.videoHeight || 16);
+  if (!cp) cp = { buf: [], rest: null, done: true };
+  cp.buf.push({ ts, x: hands.x, y: hands.y }); cp.buf = cp.buf.filter((b) => ts - b.ts < 500);
+  const xs = cp.buf.map((b) => b.x), ys = cp.buf.map((b) => b.y);
+  const still = cp.buf.length >= 5 && ts - cp.buf[0].ts > 350 && (Math.max(...xs) - Math.min(...xs)) * ar < 0.06 * torso && Math.max(...ys) - Math.min(...ys) < 0.06 * torso;
+  const away = cp.rest ? (Math.abs(hands.x - cp.rest.x) * ar) / torso : 0;
+  // Colocado: manos juntas y bajas, quietas y delante del cuerpo (en el checkpoint quedan a un lado, fuera de la cadera).
+  const centred = (Math.abs(hands.x - hip.x) * ar) / torso < 0.3;
+  if (still && centred && hands.y > hip.y - 0.02 && handsApart(lm) < 0.6) {
+    if (cp.done || !cp.rest) setCam("ok", "check", "Sube hasta la cadera<br>y para", "Con el palo tumbado, un segundo");
+    cp.rest = { x: hands.x, y: hands.y }; cp.done = false;
+    return;
+  }
+  if (!cp.rest || cp.done || !still || away < CP_AWAY || hands.y < sh.y) return;
+  // Parado lejos de donde te colocaste y por debajo de los hombros: es el checkpoint.
+  cp.done = true;
+  const faceOn = (Math.abs(lm[L_SH].x - lm[R_SH].x) * ar) / torso > FACE_ON;
+  if (!faceOn) { tone(330, 350); return setCam("bad", "x", "No lo veo desde aquí", "Pon el móvil de frente a ti"); }
+  const img = grab(GW), dy = (hands.y - hip.y) / torso; // negativo = manos por encima de la cadera
+  const sh0 = shaftOn(img, hands, torso, armPts(lm));
+  const high = dy < -CP_UP, low = dy > CP_DOWN, steep = !!(sh0.found && sh0.deg > FLAT_DEG);
+  const rep = { ok: !high && !low && !steep, dy, sh: sh0, hands: { x: hands.x, y: hands.y }, img, still: shaftStill(img, hands, sh0), faceOn: true };
+  rep.mark = !sh0.found;
+  drill.reps.push(rep);
+  if (high) return repFeedback(false, "Has parado muy arriba", "Para cuando las manos lleguen a la cadera, con el palo tumbado");
+  if (low) return repFeedback(false, "Has parado antes", "Para cuando las manos lleguen a la cadera, con el palo tumbado");
+  if (steep) return repFeedback(false, "El palo no va tumbado", sh0.below ? "La cabeza del palo apunta al suelo" : "La cabeza del palo apunta hacia arriba");
+  repFeedback(true, "", sh0.found ? "Palo tumbado y a la altura de la cadera. Ese es el sitio" : "Manos a la altura de la cadera. No veo bien el palo");
+}
+
+// Al terminar: cuántas bien, la imagen con el palo pintado y, si no se vio el palo, marcarlo con el dedo.
+function verdict(rep, k) {
+  if (!rep.sh || !rep.sh.found) return rep.faceOn ? "No he visto el palo" : "Desde atrás solo miro la pausa";
+  if (k === "pausa") return rep.past ? `Arriba el palo se pasa de la horizontal (${rep.sh.deg}° por debajo)` : `Arriba el palo no se pasa de la horizontal (${rep.sh.deg}° ${rep.sh.below ? "por debajo" : "por encima"})`;
+  return rep.sh.deg > FLAT_DEG ? `El palo va ${rep.sh.deg}° separado del suelo` : `Palo tumbado: ${rep.sh.deg}° con el suelo`;
+}
+function shaftSummary(d) {
+  const seen = d.reps.filter((r) => r.sh && r.sh.found);
+  if (!seen.length) return "";
+  if (d.k === "pausa") { const past = seen.filter((r) => r.past).length; return past ? `El palo se pasa de la horizontal en ${past} de ${seen.length}.` : `El palo no se pasa de la horizontal en ninguna de ${seen.length}.`; }
+  const flat = seen.filter((r) => r.sh.deg <= FLAT_DEG).length; return `El palo va tumbado en ${flat} de ${seen.length}.`;
+}
+function showRep(rep, label) {
+  const c = $("dr-canvas"), i = new Image();
+  i.onload = () => {
+    c.width = i.width; c.height = i.height; c.getContext("2d").drawImage(i, 0, 0);
+    const box = c.parentElement.getBoundingClientRect(), sc = Math.min(box.width / i.width, box.height / i.height);
+    c.style.width = i.width * sc + "px"; c.style.height = i.height * sc + "px"; c.style.top = (box.height - i.height * sc) / 2 + "px"; c.style.left = (box.width - i.width * sc) / 2 + "px";
+    const bg = c.parentElement.querySelector(".replay-bg"); if (bg) bg.src = rep.still;
+  };
+  i.src = rep.still; $("dr-cap").textContent = label || "";
+}
+function exerciseResult() {
+  const d = drill, E = EXERCISES[d.k];
+  const log = { k: d.k, n: d.done, ok: d.ok, before: d.before, ball: d.k === "pausa" ? ballAnswer : null, ex: true, shaft: shaftSummary(d) };
+  if (!d.log) { d.log = log; drillLog.push(log); } else Object.assign(d.log, log); // al marcar el palo se actualiza el mismo
+  saveBlocks();
+  $("dr-over").textContent = `Ejercicio · ${E.title}` + (d.k === "pausa" && ballAnswer ? ` · ${BALL_TEXT[ballAnswer]}` : "");
+  $("dr-title").textContent = `${d.ok} de ${d.done} ${DRILL_OK[d.k]}.`;
+  $("dr-lead").textContent = [shaftSummary(d), d.reps.some((r) => r.mark) ? "En alguna no he visto bien el palo: márcalo tú con el dedo." : ""].filter(Boolean).join(" ");
+  $("dr-dots").innerHTML = d.reps.map((r) => `<i class="${r.ok ? "ok" : ""}"></i>`).join("");
+  const toMark = d.reps.filter((r) => r.mark && r.img);
+  const hero = toMark[0] || d.reps.find((r) => r.ok && r.sh && r.sh.found) || d.reps.find((r) => r.sh && r.sh.found) || d.reps.find((r) => r.still);
+  $("dr-hero").hidden = !hero; $("b-dr-replay").hidden = true; replayToken++;
+  if (hero) showRep(hero, toMark[0] ? "No veo bien el palo" : verdict(hero, d.k));
+  $("dr-btns").innerHTML = (toMark.length ? `<button class="btn" id="b-dr-mark">Marcar el palo con el dedo</button>` : "") +
+    `<button class="btn ${toMark.length ? "ghost" : ""}" id="b-dr-again">Otras ${E.target}</button><button class="btn ghost" id="b-dr-end">Terminar</button>`;
+  if ($("b-dr-mark")) $("b-dr-mark").onclick = () => markShaft(toMark[0]);
+  $("b-dr-again").onclick = () => startExercise(d.k);
+  $("b-dr-end").onclick = () => { drill = null; cp = null; drillHead(); renderSummary(); };
+  show("s-drill-result");
+}
+// Marcar el palo: con la imagen parada, un toque en la cabeza del palo. Las manos ya las sé.
+function markShaft(rep) {
+  showRep(rep, "Toca la cabeza del palo");
+  $("b-dr-mark").textContent = "Toca la cabeza del palo en la imagen"; $("b-dr-mark").disabled = true;
+  const c = $("dr-canvas");
+  c.onclick = (e) => {
+    const r = c.getBoundingClientRect(), end = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+    c.onclick = null;
+    rep.sh = { found: true, end, marked: true, ...shaftAngle(rep.hands, end, c.width / c.height) };
+    rep.mark = false;
+    if (drill.k === "pausa") { rep.past = rep.sh.below && rep.sh.deg > PAST_DEG; const ok = rep.holdMs >= PAUSE_MS && !rep.past; if (ok !== rep.ok) { drill.ok += ok ? 1 : -1; rep.ok = ok; } }
+    else { const ok = rep.dy >= -CP_UP && rep.dy <= CP_DOWN && rep.sh.deg <= FLAT_DEG; if (ok !== rep.ok) { drill.ok += ok ? 1 : -1; rep.ok = ok; } }
+    rep.still = shaftStill(rep.img, rep.hands, rep.sh);
+    exerciseResult();
+    if (!drill.reps.some((x) => x.mark)) showRep(rep, verdict(rep, drill.k));
+  };
+}
+
 // Los bloques quedan guardados con la sesión (para la portada y la conversación).
 function saveBlocks() {
   const all = loadSessions(), i = all.findIndex((s) => s.id === sessionId);
@@ -1361,18 +1612,20 @@ function openSheet() {
   const front = swings.filter((s) => s.faceOn).length > n / 2;
   const date = new Date().toLocaleDateString("es-ES", { day: "numeric", month: "long" });
   const unit = { up: (v) => `Media: sube ${v} cm`, down: (v) => `Media: baja ${-v} cm`, sway: (v) => `Media: ${v} cm hacia atrás`, hang: () => "La cadera no pasa de donde empezó", close: (v) => `Media: la cadera se acerca ${v} cm a la bola en el golpe`,
-                 tall: (v) => `Inclinación media del tronco: ${v}° (referencia 35-45°)`, crouch: (v) => `Inclinación media del tronco: ${v}° (referencia 35-45°)`, turn: (v) => `Arriba los hombros miden el ${v} % de su ancho inicial (medida aproximada)` };
+                 tall: (v) => `Inclinación media del tronco: ${v}° (referencia 35-45°)`, crouch: (v) => `Inclinación media del tronco: ${v}° (referencia 35-45°)`, turn: (v) => `Arriba los hombros miden el ${v} % de su ancho inicial (medida aproximada)`,
+                 wing: (v) => `Codo del brazo de delante tras el golpe: ${v}° de media (estirado, 180°)`, flip: (v) => `Media: las manos llegan ${-v} cm por detrás de donde empezaron` };
   const bg = goodCount() ? bestSwing() : null;
   const goodItem = bg ? `<div class="sheet-item">${bg.imgs[2] ? `<img alt="" src="${bg.imgs[2]}">` : ""}<div><b>Su mejor swing de hoy</b><i>swing ${bg.n}${bg.club ? " · " + clubName(bg.club) : ""}</i>${goodCommon(swings.filter((s) => s.good)).map((t) => `<span>${t}</span>`).join("")}</div></div>` : "";
   const seen = st.seen.map((f) => {
     if (f.k === "tempo") { const t = f.tempo; return `<div class="sheet-item"><div><b>${seenText(f, n, st).name}</b><i>tempo</i><span>Subida ${secs(t.up)} s, bajada ${secs(t.down)} s, relación ${t.ratio.toFixed(1).replace(".", ",")} a 1. La subida varía un ${Math.round(t.spread * 100)} % entre swings.</span></div></div>`; }
     const X = FAULTS[f.k], hit = swings.filter(isFault[f.k]);
-    const worst = [...hit].sort((a, b) => (f.k === "down" || f.k === "hang" || f.k === "tall" ? a.vals[f.k] - b.vals[f.k] : b.vals[f.k] - a.vals[f.k]))[0];
+    const worst = [...hit].sort((a, b) => (["down", "hang", "tall", "wing", "flip"].includes(f.k) ? a.vals[f.k] - b.vals[f.k] : b.vals[f.k] - a.vals[f.k]))[0];
     const avg = Math.round(hit.reduce((t, s) => t + s.vals[f.k], 0) / hit.length);
     return `<div class="sheet-item">${worst.stills[f.k] ? `<img alt="" src="${worst.stills[f.k]}">` : ""}<div><b>${X.seen}</b><i>${X.tech}</i><span>En ${f.count} de ${n} swings. ${unit[f.k](avg)}.${f.k === "up" && st.both ? " También se acerca a la bola (early extension)." : ""}</span><span>Imagen: swing ${worst.n}.</span></div></div>`;
   }).join("");
   const balls = ballLog.length ? ballLog.map((b, i) => `<li>Bloque ${i + 1} (${b.to - b.from} swings): ${b.k ? BALL_TEXT[b.k] : "sin bola"}.</li>`).join("") : "<li>Sin respuesta.</li>";
-  const drills = drillLog.length ? drillLog.map((b) => `<li><b>${lr(FAULTS[b.k].title)}.</b> ${b.n} bolas, ${b.ok} bien (antes del bloque, ${b.before.ok} de ${b.before.n}). ${lr(FAULTS[b.k].drill)}</li>`).join("")
+  const drills = drillLog.length ? drillLog.map((b) => b.ex ? `<li><b>${DX(b.k).title}.</b> ${b.n} repeticiones, ${b.ok} bien.${b.shaft ? " " + b.shaft : ""}</li>`
+      : `<li><b>${lr(FAULTS[b.k].title)}.</b> ${b.n} bolas, ${b.ok} bien (antes del bloque, ${b.before.ok} de ${b.before.n}). ${lr(FAULTS[b.k].drill)}</li>`).join("")
     : st.seen.filter((f) => (chosen || []).includes(f.k)).map((f) => `<li><b>${lr(FAULTS[f.k].title)}.</b> ${lr(FAULTS[f.k].drill)}</li>`).join("");
   $("sheet-body").innerHTML = `
     <div class="sum-head"><p class="over">Hoja para la clase</p><h1>Sesión del ${date}</h1>
