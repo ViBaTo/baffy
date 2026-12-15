@@ -51,7 +51,14 @@ sec.innerHTML = `
   </div>
   <p class="prep-club-text" id="prep-club-text" aria-live="polite"></p>
   <p class="note ref-note">Visto desde arriba, para un jugador diestro. La línea continua es el talón izquierdo; la de puntos, el centro entre los pies. Si eres zurdo, es lo mismo con el pie derecho.</p>
-  <div id="prep-grip"></div>`;
+  <h1 class="ref-title prep-h2">Cómo se coge el palo</h1>
+  <p class="lead ref-lead">Las manos son lo único que toca el palo. Primero la izquierda, luego la derecha encima.</p>
+  <div class="ref-frame"><img src="ref/agarre-izquierda.jpg" alt="La mano izquierda: el palo cruza los dedos y la mano se cierra" loading="lazy"></div>
+  <p class="prep-club-text"><b>1. La mano izquierda.</b> El palo cruza la base de los dedos, no la palma. Al cerrar la mano, desde arriba te ves dos nudillos y el pulgar queda sobre el palo.</p>
+  <div class="ref-frame"><img src="ref/agarre-manos.jpg" alt="Las dos manos juntas en el palo, la derecha debajo de la izquierda" loading="lazy"></div>
+  <p class="prep-club-text"><b>2. La mano derecha.</b> Va justo debajo y tapa el pulgar izquierdo. Las dos manos quedan pegadas, como una sola.</p>
+  <p class="prep-club-text"><b>3. La fuerza.</b> Aprieta lo justo para que el palo no se escape, como si sujetaras un pájaro sin hacerle daño.</p>
+  <p class="note ref-note">Para un jugador diestro. Si eres zurdo, cambia las manos.</p>`;
 document.body.insertBefore(sec, document.querySelector("body > script"));
 
 const ball = $("prep-ball");
@@ -78,7 +85,7 @@ function addLink() {
   const after = document.getElementById("b-ref") || document.querySelector("#s-intro [data-ask]");
   if (!after || document.getElementById("b-prep")) return;
   const link = document.createElement("button");
-  link.className = "link-btn ask-link"; link.id = "b-prep"; link.textContent = "Dónde va la bola según el palo";
+  link.className = "link-btn ask-link"; link.id = "b-prep"; link.textContent = "La bola y el agarre";
   after.after(link);
   link.onclick = open;
 }
