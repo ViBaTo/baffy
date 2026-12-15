@@ -50,10 +50,11 @@ export const RULES = {
   minSwings: 5,
 };
 // Qué vista hace falta para mirar cada cosa.
-const VIEW = { tall: "side", crouch: "side", close: "side", sway: "front", hang: "front", turn: "front", tempo: "front", up: "any", down: "any" };
+const VIEW = { tall: "side", crouch: "side", close: "side", sway: "front", hang: "front", turn: "front", tempo: "front", up: "any", down: "any", wing: "front", flip: "front" };
 const NAMES = {
   tall: "Te colocas muy de pie", crouch: "Te colocas muy agachado", up: "Subes la cabeza", down: "Bajas la cabeza", sway: "Te vas hacia atrás al subir",
   close: "Te acercas a la bola", hang: "Te quedas atrás", turn: "Giras poco los hombros", tempo: "Subes con prisa",
+  wing: "Encoges el brazo de delante tras el golpe", flip: "La cabeza del palo adelanta a tus manos",
 };
 const faultName = (k) => (window.BaffyFaults && window.BaffyFaults[k] && window.BaffyFaults[k].seen) || NAMES[k] || k;
 
@@ -567,6 +568,7 @@ const MEASURES = [
   { name: "Cadera en el golpe", ks: ["hang"], view: "front" },
   { name: "Giro de hombros", ks: ["turn"], view: "front", est: true },
   { name: "Ritmo", ks: ["tempo"], view: "front" },
+  { name: "Brazo después del golpe", ks: ["wing"], view: "front" },
 ];
 function swingCard() {
   const log = read("baffy.log", []);
@@ -580,7 +582,7 @@ function swingCard() {
     const st = bad(last) ? "Trabajándolo" : seen.some(bad) ? "Mejorando" : "Bien";
     return `<div class="pf-row msr ${st === "Bien" ? "ok" : "work"}"><b>${m.name}</b><span>${st}</span></div>`;
   }).join("");
-  return `<div class="pf-head"><span>Tu swing</span><span>8 medidas</span></div><div class="pf-list">${rows}</div>`;
+  return `<div class="pf-head"><span>Tu swing</span><span>${MEASURES.length} medidas</span></div><div class="pf-list">${rows}</div>`;
 }
 // Un problema, en detalle: la imagen de cuando apareció, la imagen mental, el ejercicio y cuántas veces ha salido.
 async function faultDetail(k, p) {
@@ -679,7 +681,7 @@ export function ceremony(c, n, again) {
 
 // ---------- el antes y el después ----------
 const PAST = { up: "Subía la cabeza.", down: "Bajaba la cabeza.", tall: "Me colocaba muy de pie.", crouch: "Me colocaba muy agachado.", sway: "Me iba hacia atrás al subir.",
-               close: "Me acercaba a la bola.", hang: "Me quedaba atrás.", turn: "Giraba poco los hombros." };
+               close: "Me acercaba a la bola.", hang: "Me quedaba atrás.", turn: "Giraba poco los hombros.", wing: "Encogía el brazo tras el golpe.", flip: "El palo adelantaba a mis manos." };
 async function offerBeforeAfter(k, host, inRow) {
   if (!host || !PAST[k]) return;
   const a = await mediaGet(k + ":antes"), d = await mediaGet(k + ":despues");
