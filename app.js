@@ -1,6 +1,7 @@
 // Baffy · prueba técnica de cámara
 // Todo se analiza en el propio móvil con MediaPipe Pose Landmarker.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
+import { CLUBS, clubName, parseSaid, canListen, listen, stopListening, say, unlockVoice, keepPalos, setPaloMeters, paloMeters, toUnit, fromUnit, unitLabel } from "./shots.js?v=1";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -144,6 +145,7 @@ $("b-camera").onclick = async () => {
     $("setup-msg").textContent = "No he podido abrir la cámara. Revisa el permiso de cámara para este sitio en Ajustes.";
     return;
   }
+  if (voiceOn) unlockVoice();
   mirror = camMode === "front";
   $("s-cam").classList.toggle("rear", !mirror);
   if (camMode === "rear") setMode("seguida"); // sin pantalla a la vista, los resultados se miran al final
@@ -154,8 +156,7 @@ $("b-camera").onclick = async () => {
   try { await initModel(); }
   catch (e) { setCam("busy", "wait", "Algo ha fallado", "No se ha podido cargar el análisis. Revisa la conexión y vuelve a intentarlo."); return; }
   resetSession();
-  running = true;
-  requestAnimationFrame(loop);
+  startLoop();
 };
 
 // Abre la cámara elegida con el ángulo más abierto que deje el navegador.
@@ -216,6 +217,93 @@ function setHand(h) {
 }
 setHand(hand);
 
+// ---------- el palo ----------
+// Se elige antes de empezar y se cambia en la pantalla de la cámara (o diciendo «palo hierro siete»). Cada swing guarda el suyo.
+let club = localStorage.getItem("baffy.club") || "";
+const CLUB_OPTS = `<option value="">Sin elegir</option>` + CLUBS.map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
+["club-pick", "cam-club"].forEach((id) => { $(id).innerHTML = CLUB_OPTS; $(id).onchange = (e) => setClub(e.target.value); });
+function setClub(k) {
+  club = clubName(k) ? k : ""; localStorage.setItem("baffy.club", club);
+  $("club-pick").value = club; $("cam-club").value = club;
+}
+setClub(club);
+
+// ---------- hablarle a Baffy (con cascos) ----------
+// Tras cada swing Baffy escucha unos segundos: «buena» lo marca, y también entiende hacia dónde fue la bola, los metros y el palo.
+// El reconocimiento de voz del iPhone puede fallar con la app en la pantalla de inicio: por eso enseña en grande lo que ha oído.
+let voiceOn = canListen() && localStorage.getItem("baffy.voz.campo") === "si";
+const VOICE_HELP = "Tras cada swing te escucho unos segundos. Di «buena» si quieres repetirlo. Si quieres, también hacia dónde fue («derecha», «izquierda», «por el suelo», «alta») y los metros. Para cambiar de palo: «palo hierro siete».";
+function setVoice(on, why) {
+  voiceOn = !!on && canListen(); localStorage.setItem("baffy.voz.campo", voiceOn ? "si" : "no");
+  document.querySelectorAll("#voice-choice button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.voice === "si") === voiceOn)));
+  $("voice-help").textContent = why || (voiceOn ? VOICE_HELP : "");
+}
+$("row-voice").hidden = !canListen();
+document.querySelectorAll("#voice-choice button").forEach((b) => (b.onclick = () => {
+  const on = b.dataset.voice === "si"; setVoice(on);
+  if (!on) return stopListening();
+  // Con este toque se pide el permiso del micrófono y se desbloquea la voz del iPhone.
+  unlockVoice();
+  listen({ ms: 1500, onEnd: (why) => { if (/not-allowed|service-not-allowed|audio-capture|language/.test(why)) setVoice(false, "No he podido usar el micrófono en este móvil. Marca tus buenos levantando una mano."); } });
+}));
+setVoice(voiceOn);
+
+const BALL_SAY = { recta: "Recta", derecha: "A la derecha", izquierda: "A la izquierda", suelo: "Por el suelo", cielo: "Al cielo" };
+const tr = (t) => (window.BaffyT ? window.BaffyT(t) : t);
+let earFor = null;
+function hearShot(sw) {
+  if (!voiceOn) return;
+  earFor = sw; $("cam-ear").hidden = false;
+  listen({ ms: MARK_MS, onText: heard, onEnd: (why) => { $("cam-ear").hidden = true; if (/not-allowed|service-not-allowed/.test(why)) setVoice(false, "No he podido usar el micrófono en este móvil. Marca tus buenos levantando una mano."); } });
+}
+function heard(text) {
+  const p = parseSaid(text), sw = earFor && swings.includes(earFor) ? earFor : null, out = [];
+  if (p.undo) { if (sw && (sw.good || sw.shot || sw.dist)) { if (sw.good) markGood(sw, false, true); sw.shot = null; sw.dist = 0; out.push("Borrado"); } }
+  else {
+    if (p.club && p.club !== club) { setClub(p.club); out.push(clubName(p.club)); }
+    if (p.club && sw && !sw.club) sw.club = p.club; // si aún no habías elegido palo, vale también para el swing que acabas de hacer
+    if (sw && p.good !== undefined && p.good !== sw.good) { markGood(sw, p.good, true); out.push(p.good ? "Buena" : "Quitada"); }
+    if (sw && p.ball && p.ball !== sw.shot) { sw.shot = p.ball; out.push(BALL_SAY[p.ball]); }
+    if (sw && p.dist && p.dist !== sw.dist) { sw.dist = fromUnit(p.dist); out.push(`${p.dist}`); }
+  }
+  // Lo que ha oído, en grande: así se ve si la voz funciona en este móvil.
+  if ($("s-cam").classList.contains("active")) $("cam-sub").textContent = `Te he oído: «${text.trim()}»`;
+  if (!out.length) return;
+  say(out.map(tr).join(", "));
+  if (sw && $("s-result").classList.contains("active") && shownSw === sw) paintGood(sw);
+}
+
+// ---------- marcar el swing bueno ----------
+// Después de cada swing, durante diez segundos, levantar una mano por encima de la cabeza (la otra abajo, con el palo)
+// y aguantarla un segundo marca ese swing como bueno. Otra vez, se quita. Suena distinto a todo lo demás.
+const MARK_MS = 10000, HOLD_MS = 800;
+let markWin = null, gest = { since: 0, fired: false, lastAt: 0 };
+function openMark(sw) { markWin = { sw, until: performance.now() + MARK_MS }; gest = { since: 0, fired: false, lastAt: 0 }; }
+function watchMark(lm, ts) {
+  if (!markWin || ts > markWin.until || !swings.includes(markWin.sw)) { markWin = null; return; }
+  if (inSwing || !lm || !vis(lm[NOSE])) return;
+  const head = headPoint(lm), hip = mid(lm[L_HIP], lm[R_HIP]), sh = mid(lm[L_SH], lm[R_SH]), t = torsoLen(lm);
+  const a = lm[L_WR], b = lm[R_WR];
+  const pose = vis(a) && vis(b) && [[a, b], [b, a]].some(([u, d]) => u.y < head.y - 0.15 * t && d.y > sh.y + 0.45 * (hip.y - sh.y));
+  if (pose) {
+    gest.lastAt = ts;
+    if (!gest.since) gest.since = ts;
+    if (!gest.fired && ts - gest.since >= HOLD_MS) { gest.fired = true; markWin.until = Math.max(markWin.until, ts + 3000); markGood(markWin.sw, !markWin.sw.good); }
+  } else if (ts - gest.lastAt > 400) { gest.since = 0; gest.fired = false; }
+}
+function markGood(sw, on, quiet) {
+  if (!swings.includes(sw) || sw.good === on) return;
+  sw.good = on;
+  if (on) [784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 110), i * 120)); else tone(262, 380);
+  if (!quiet && voiceOn) say(on ? "Buena" : "Quitada");
+  if ($("s-cam").classList.contains("active") && phase !== "checks") {
+    setCam("ok", "check", on ? "Bueno.<br>Lo guardo" : "Marca quitada", `Swing ${sw.n}`);
+    clearTimeout(markGood.t); markGood.t = setTimeout(() => { if (!inSwing && phase === "ready" && $("s-cam").classList.contains("active")) setCam("ok", "check", "Listo.<br>Haz tu swing", `${goodCount()} ${goodCount() === 1 ? "bueno" : "buenos"} de ${swings.length}`); }, 1800);
+  }
+  if ($("s-result").classList.contains("active") && shownSw === sw) paintGood(sw);
+}
+const goodCount = () => swings.filter((s) => s.good).length;
+
 $("b-stop").onclick = stopAll;
 $("b-results").onclick = () => { if (drill) return endBlock(); if (swings.length) openSummary(); };
 $("b-end").onclick = openSummary;
@@ -231,7 +319,7 @@ function resume() {
   show("s-cam"); resetSwing();
   phase = "checks"; okSince = 0; setPill("body", false);
   setCam("busy", "wait", "Colócate", "Compruebo que te veo bien");
-  running = true; requestAnimationFrame(loop);
+  startLoop();
 }
 function setMode(m) {
   mode = m;
@@ -252,6 +340,7 @@ $("b-points").onclick = () => {
 };
 
 function stopAll() {
+  stopListening(); $("cam-ear").hidden = true; markWin = null;
   running = false; drill = null; drillHead(); renderHome();
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
@@ -267,6 +356,7 @@ let swings = [], mode = "uno", fpsAvg = 0, lastFrameTs = 0, sessionId = 0;
 function resetSession() {
   phase = "checks"; clubOkAt = 0; lastLightAt = 0; lightOk = true; okSince = 0;
   ["body", "light", "club"].forEach((k) => setPill(k, false));
+  markWin = null; shownSw = null;
   swings = []; swingCount = 0; sessionId = Date.now(); ballAnswer = null; ballAskedAt = 0; chosen = null; ballLog = []; drillLog = []; drill = null; drillHead(); updateCount(); setMode(mode);
   resetSwing();
 }
@@ -276,8 +366,14 @@ function resetSwing() {
 }
 
 // ---------- bucle ----------
+// Un solo bucle a la vez. Fuera de la pantalla de la cámara (el resultado de "swing a swing") solo sigue mirando
+// si levantas la mano para marcar el swing como bueno, y se para al acabar esos segundos.
+let looping = false;
+function startLoop() { running = true; if (!looping) { looping = true; requestAnimationFrame(loop); } }
 function loop() {
-  if (!running) return;
+  if (!running) { looping = false; return; }
+  const onCam = $("s-cam").classList.contains("active");
+  if (!onCam && !markWin) { running = false; looping = false; return; }
   if (video.readyState >= 2) {
     const ts = performance.now();
     if (ts > lastTs) {
@@ -287,11 +383,13 @@ function loop() {
       drawPoints(lm);
       if (lastFrameTs) fpsAvg = fpsAvg ? fpsAvg * 0.9 + (1000 / (ts - lastFrameTs)) * 0.1 : 1000 / (ts - lastFrameTs);
       lastFrameTs = ts;
-      if (phase === "checks") checks(lm, ts);
+      if (markWin) watchMark(lm, ts);
+      if (!onCam) { /* solo el gesto */ }
+      else if (phase === "checks") checks(lm, ts);
       else track(lm, ts);
     }
   }
-  if (running) requestAnimationFrame(loop);
+  if (running) requestAnimationFrame(loop); else looping = false;
 }
 
 function drawPoints(lm) {
@@ -594,25 +692,32 @@ function saveSwing(topF, impF, apexF) {
   const id = `${sessionId}-${swingCount}`, view = faceOn ? "front" : "side", vsKey = `${m.axis === "turn" ? "y" : m.axis}-${target === topF ? "top" : "imp"}`;
   const score = dev({ riseTop, riseImp }) + 100 * REAL.filter((k) => flags[k]).length;
   const best = loadBest(), old = best[view];
-  const vs = old && old.id !== id && old.stills[vsKey] ? { src: old.stills[vsKey], mine: stills[kind] || still(m) } : null;
+  // Las cuatro imágenes de referencia de este swing (arriba y golpe, cabeza y cadera): por si lo marcas como bueno
+  // y sirve de comparación para los siguientes de hoy.
+  const ref = { "y-top": still(headM(topF, riseTop)), "y-imp": still(headM(impF, riseImp)), ...(faceOn ? { "x-top": still(hipM(topF, vals.sway)), "x-imp": still(hipM(impF, vals.hang)) } : {}) };
+  const mine = stills[kind] || still(m);
+  const vs = old && old.id !== id && old.stills[vsKey] ? { src: old.stills[vsKey], mine } : null;
   let isBest = false;
   if (!old || score < old.score) {
     isBest = !!old;
-    best[view] = { id, score, date: Date.now(), stills: { "y-top": still(headM(topF, riseTop)), "y-imp": still(headM(impF, riseImp)),
-      ...(faceOn ? { "x-top": still(hipM(topF, vals.sway)), "x-imp": still(hipM(impF, vals.hang)) } : {}) } };
+    best[view] = { id, score, date: Date.now(), stills: ref };
     try { localStorage.setItem("baffy.best2", JSON.stringify(best)); } catch {}
   }
 
   const sw = {
     n: swingCount, id, kind, title, text, ball, short, hint, riseTop, riseImp, clip, flags, vals, stills, after, faceOn, vs, isBest, score,
+    club, good: false, shot: null, dist: 0, ref, vsKey, mine,
     imgs: [mark(addr.img, addr.head, addr.head), mark(topF.img, addr.head, topF.head), mark(impF.img, addr.head, impF.head)],
   };
   swings.push(sw); updateCount();
   inSwing = false; addr = null; addrBuf = []; frames = []; pre = []; top = null; low = null;
 
-  if (drill) return drillSwing(sw);
-  if (mode === "uno") { running = false; tone(784, 160); showDetail(sw); }
-  else { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Listo.<br>Haz tu swing", `Swing ${sw.n} guardado`); }
+  // Diez segundos para marcarlo como bueno (con la mano o diciendo «buena»).
+  if (drill) { drillSwing(sw); if (swings.includes(sw)) { openMark(sw); hearShot(sw); } return; }
+  openMark(sw);
+  if (mode === "uno") { tone(784, 160); showDetail(sw); }
+  else { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Listo.<br>Haz tu swing", sw.n <= 2 && !goodCount() ? `Swing ${sw.n} guardado. Si ha sido buena, levanta una mano.` : `Swing ${sw.n} guardado`); }
+  hearShot(sw);
 }
 function loadBest() { try { return JSON.parse(localStorage.getItem("baffy.best2") || "{}"); } catch { return {}; } }
 
@@ -665,16 +770,30 @@ function paint(x, W, H, m, a, gap) {
   x.restore();
 }
 
+// El botón de marcar como bueno, en el resultado de cada swing (por si no levantaste la mano a tiempo).
+let shownSw = null;
+function paintGood(sw) {
+  const b = $("b-good"); b.setAttribute("aria-pressed", String(!!sw.good));
+  b.querySelector("span").textContent = sw.good ? "Marcado como bueno" : "Marcar como bueno";
+  $("r-over").textContent = `Swing ${sw.n}` + (sw.club ? ` · ${clubName(sw.club)}` : "") + (sw.good ? " · bueno" : "");
+}
+$("b-good").onclick = () => { if (shownSw) markGood(shownSw, !shownSw.good, true); };
 function showDetail(sw) {
+  shownSw = sw;
   $("r-over").textContent = `Swing ${sw.n}`;
   $("r-title").textContent = sw.title;
   $("r-text").textContent = sw.text;
   $("r-ball").textContent = sw.ball || "";
   const FD = FAULTS[sw.kind]; $("r-howto").hidden = !FD; $("r-howto").open = false; $("r-drill").textContent = FD ? lr(FD.drill) : "";
   $("r-hint").textContent = sw.hint; $("r-hint").hidden = !sw.hint;
-  $("r-vs").innerHTML = sw.vs && sw.vs.mine
+  // Al lado, tu bueno de hoy (el último que marcaste); si no hay, tu mejor swing guardado.
+  const today = [...swings].reverse().find((s) => s.good && s !== sw && s.faceOn === sw.faceOn && s.ref && s.ref[sw.vsKey]);
+  $("r-vs").innerHTML = today
+    ? `<figure><figcaption>Este swing</figcaption><img alt="" src="${sw.mine}"></figure><figure><figcaption>Tu bueno de hoy · swing ${today.n}</figcaption><img alt="" src="${today.ref[sw.vsKey]}"></figure>`
+    : sw.vs && sw.vs.mine
     ? `<figure><figcaption>Este swing</figcaption><img alt="" src="${sw.vs.mine}"></figure><figure><figcaption>Tu mejor swing</figcaption><img alt="" src="${sw.vs.src}"></figure>`
     : sw.isBest ? `<p class="vs-best">Este es tu mejor swing hasta ahora. Lo guardo para compararlo con los siguientes.</p>` : "";
+  paintGood(sw);
   $("b-replay").onclick = () => playClip(sw);
   show("s-result");
   $("s-result").scrollTop = 0;
@@ -745,6 +864,88 @@ const BALL_TEXT = { recta: "bola recta", derecha: "bola a la derecha", izquierda
 $("ball-grid").innerHTML = BALLS.map(([k, t, p]) => `<button data-ball="${k}"><svg viewBox="0 0 84 64" fill="none" stroke="#1F4D36" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>${t}</button>`).join("");
 document.querySelectorAll("#ball-grid button").forEach((b) => (b.onclick = () => answerBall(b.dataset.ball)));
 $("b-noball").onclick = () => answerBall(null);
+// Si le has dicho a Baffy hacia dónde iba la bola en al menos la mitad de los swings, no hace falta preguntarlo: se cuenta.
+// Recta si lo es más de la mitad; si no, la dirección que más se repite (en un tercio o más); si no, nada claro.
+function autoBall(list) {
+  const noted = list.filter((s) => s.shot);
+  if (noted.length < Math.max(2, list.length / 2)) return undefined;
+  const c = {}; noted.forEach((s) => (c[s.shot] = (c[s.shot] || 0) + 1));
+  if ((c.recta || 0) > noted.length / 2) return "recta";
+  const miss = Object.keys(c).filter((k) => k !== "recta").sort((a, b) => c[b] - c[a])[0];
+  return miss && c[miss] >= noted.length / 3 ? miss : null;
+}
+function askBall() {
+  stopListening(); $("cam-ear").hidden = true; markWin = null;
+  const auto = autoBall(swings.slice(ballAskedAt));
+  if (auto !== undefined) return answerBall(auto);
+  show("s-ball");
+}
+
+// ---------- tus swings buenos ----------
+// Tu mejor swing: el marcado como bueno con menos fallos; sin marcas, el que menos se mueve.
+const faultsOf = (s) => REAL.filter((k) => s.flags[k]).length;
+function bestSwing(list = swings) {
+  const goods = list.filter((s) => s.good), pool = goods.length ? goods : list;
+  return [...pool].sort((a, b) => faultsOf(a) - faultsOf(b) || dev(a) - dev(b))[0] || null;
+}
+// Lo que tienen en común tus buenos: solo lo que sale bien en todos ellos, con las frases de "Lo que haces bien".
+function goodCommon(g) {
+  const all = (f) => g.every(f), front = g.filter((s) => s.faceOn).length > g.length / 2, out = [];
+  const sameView = g.filter((s) => s.faceOn === front);
+  if (all((s) => !s.flags.up && !s.flags.down)) out.push("Mantienes la altura y no te levantas antes del golpe.");
+  if (front && sameView.every((s) => !s.flags.sway)) out.push("Giras sin irte hacia atrás.");
+  if (front && sameView.every((s) => !s.flags.hang)) out.push(lr("Pasas el peso al pie izquierdo."));
+  if (!front && sameView.every((s) => !s.flags.tall && !s.flags.crouch)) out.push(`Te colocas bien, con la espalda a ${Math.round(median(sameView.map((s) => s.vals.tall)))}°.`);
+  if (!front && sameView.every((s) => !s.flags.close)) out.push("Dejas sitio a las manos en el golpe.");
+  const t = g.filter((s) => s.vals.upMs > 0 && s.vals.downMs > 0);
+  if (t.length) out.push(`Subes en ${secs(median(t.map((s) => s.vals.upMs)))} s y bajas en ${secs(median(t.map((s) => s.vals.downMs)))} s.`);
+  return out;
+}
+// Lo que cambia en los demás: el fallo que más separa (con al menos tres de cada) o, si no, la subida del palo.
+function goodDiff(g, rest) {
+  if (g.length < 3 || rest.length < 3) return "";
+  const rate = (l, k) => l.filter((s) => s.flags[k]).length / l.length;
+  const k = REAL.map((k) => ({ k, d: rate(rest, k) - rate(g, k) })).sort((a, b) => b.d - a.d)[0];
+  if (k && k.d >= 0.4) return `En los demás, ${FAULTS[k.k].seen.toLowerCase()} en ${rest.filter((s) => s.flags[k.k]).length} de ${rest.length}.`;
+  const up = (l) => median(l.filter((s) => s.vals.upMs > 0).map((s) => s.vals.upMs)), a = up(g), b = up(rest);
+  if (a && b && Math.abs(a - b) / Math.max(a, b) >= 0.15) return `En tus buenos subes el palo en ${secs(a)} s. En los demás, en ${secs(b)} s.`;
+  return "";
+}
+// Los palos usados hoy, con sus swings y sus buenos.
+function clubsToday() {
+  const m = new Map();
+  swings.forEach((s) => { const k = s.club || ""; if (!m.has(k)) m.set(k, []); m.get(k).push(s); });
+  return [...m.entries()].map(([k, l]) => ({ club: k, list: l, good: l.filter((s) => s.good) }));
+}
+function renderGoods() {
+  const n = swings.length, groups = clubsToday(), split = groups.length > 1, box = $("sum-goods");
+  if (!n) { box.innerHTML = ""; return; }
+  if (!goodCount()) {
+    box.innerHTML = n >= 3 ? `<p class="sum-section">Tus swings buenos</p><p class="sum-note">Cuando te salga una buena, levanta una mano por encima de la cabeza un segundo y la guardo. Al final te digo qué tienen en común.</p>` : "";
+    return;
+  }
+  box.innerHTML = groups.filter((g) => g.good.length).map((g, gi) => {
+    const head = `Tus swings buenos · ${split ? (g.club ? clubName(g.club) : "Sin palo elegido") + " · " : ""}${g.good.length} de ${g.list.length}`;
+    const common = goodCommon(g.good), diff = goodDiff(g.good, g.list.filter((s) => !s.good));
+    return `<p class="sum-section">${head}</p><div class="goods">${g.good.map((s) => `<button data-good="${s.n}"><img alt="" src="${s.imgs[2] || ""}"><span>Swing ${s.n}</span></button>`).join("")}</div>` +
+      (common.length ? `<p class="goods-h">${g.good.length === 1 ? "Lo que hiciste" : "Lo que tienen en común"}</p>` + common.map((c) => `<p class="good">${c}</p>`).join("") : "") +
+      (diff ? `<p class="sum-note line">${diff}</p>` : "");
+  }).join("");
+  box.querySelectorAll("[data-good]").forEach((b) => (b.onclick = () => showDetail(swings.find((s) => s.n === +b.dataset.good))));
+}
+// Tus palos de hoy: la media de distancia, a ojo, una vez por palo. Opcional.
+function renderPalos() {
+  const groups = clubsToday().filter((g) => g.club), box = $("sum-palos");
+  // Lo que se le haya dicho por voz sirve de primera media.
+  keepPalos(sessionId, groups.map((g) => { const d = g.list.filter((s) => s.dist).map((s) => s.dist); return { club: g.club, n: g.list.length, good: g.good.length, m: d.length ? Math.round(d.reduce((a, b) => a + b, 0) / d.length) : 0 }; }));
+  if (!groups.length) { box.innerHTML = ""; return; }
+  const u = unitLabel();
+  box.innerHTML = `<p class="sum-section">Tus palos de hoy</p><div class="palos">` + groups.map((g) => {
+    const m = toUnit(paloMeters(sessionId, g.club));
+    return `<label class="palos-row"><span><b>${clubName(g.club)}</b><small>${g.list.length} ${g.list.length === 1 ? "swing" : "swings"} · ${g.good.length} ${g.good.length === 1 ? "bueno" : "buenos"}</small></span><span class="palos-in"><input type="number" inputmode="numeric" min="10" max="450" data-palo="${g.club}" value="${m || ""}" placeholder="Media" aria-label="Media de hoy">${u}</span></label>`;
+  }).join("") + `</div><p class="sum-note">Si estás en el campo de prácticas, apunta a ojo la distancia media de hoy con cada palo. La verás en tu perfil.</p>`;
+  box.querySelectorAll("[data-palo]").forEach((i) => (i.onchange = () => { const v = Math.round(+i.value); setPaloMeters(sessionId, i.dataset.palo, v >= 10 && v <= 450 ? fromUnit(v) : 0); }));
+}
 function answerBall(k) {
   ballLog.push({ k, from: ballAskedAt, to: swings.length, block: drill ? drill.k : null }); ballAnswer = k; ballAskedAt = swings.length;
   if (drill && drill.ended) return drillResult();
@@ -796,7 +997,8 @@ function loadSessions() { try { return JSON.parse(localStorage.getItem("baffy.se
 function openSummary() {
   running = false;
   // Al final de cada bloque con swings nuevos, primero la pregunta de la bola.
-  if (swings.length && swings.length > ballAskedAt) return show("s-ball");
+  if (swings.length && swings.length > ballAskedAt) return askBall();
+  stopListening(); $("cam-ear").hidden = true; markWin = null;
   renderSummary();
 }
 
@@ -850,7 +1052,7 @@ function small(src, w = 300) {
 function sessionPics() {
   const out = {};
   for (const [view, face] of [["front", true], ["side", false]]) {
-    const best = swings.filter((s) => s.faceOn === face && s.imgs[1] && s.imgs[2]).sort((a, b) => a.score - b.score)[0];
+    const best = swings.filter((s) => s.faceOn === face && s.imgs[1] && s.imgs[2]).sort((a, b) => (b.good ? 1 : 0) - (a.good ? 1 : 0) || a.score - b.score)[0];
     if (best) out[view] = Promise.all([small(best.imgs[1]), small(best.imgs[2])]).then(([top, imp]) => (top && imp ? { top, imp, n: best.n } : null));
   }
   return Object.keys(out).length ? out : null;
@@ -861,7 +1063,8 @@ function renderSummary() {
   const fresh = !$("s-summary").classList.contains("active"); // al abrir el resumen se reproduce el vídeo; al tocar una opción, no
   const all = loadSessions().filter((s) => s.id !== sessionId);
   const prev = all[all.length - 1] || null;
-  if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball, vista: swings.filter((s) => s.faceOn).length > n / 2 ? "de frente" : "desde atrás", seen: st.seen.map((f) => ({ k: f.k, count: f.count })), blocks: drillLog }].slice(-20)));
+  if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball, vista: swings.filter((s) => s.faceOn).length > n / 2 ? "de frente" : "desde atrás", seen: st.seen.map((f) => ({ k: f.k, count: f.count })), blocks: drillLog, good: goodCount(),
+    clubs: clubsToday().filter((g) => g.club).map((g) => ({ club: g.club, n: g.list.length, good: g.good.length })) }].slice(-20)));
   // El perfil (profile.js) lleva la cuenta de todas las sesiones: puntos, bolsa y estado de cada problema.
   window.BaffyProfile?.record({ id: st.id, n, counts: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, DATA_ONLY.has(k) || !st.enough ? 0 : swings.filter(isFault[k]).length])),
     tempo: st.seen.some((f) => f.k === "tempo"), front: swings.filter((s) => s.faceOn).length, side: swings.filter((s) => !s.faceOn).length, ball: ballAnswer,
@@ -880,6 +1083,7 @@ function renderSummary() {
   else { title = "Hoy no veo nada que se repita."; lead = `En los ${n} swings no hay nada que salga mal en la mayoría. ${swings.filter((s) => s.faceOn).length > n / 2 ? "La próxima vez grábate desde atrás y miro tu postura." : "La próxima vez grábate de frente y miro tu cadera."}`; }
   $("sum-title").textContent = title; $("sum-lead").textContent = lead;
   $("sum-good").innerHTML = good.length ? `<p class="sum-section">Lo que haces bien</p>` + good.map((g) => `<p class="good">${g}</p>`).join("") : "";
+  renderGoods(); renderPalos();
 
   // El vídeo de arriba: se reproduce solo al abrir el resumen.
   const hero = heroSwing(st);
@@ -965,8 +1169,8 @@ function renderDetail(st, n, prev, showSeen) {
   const pair = $("sum-pair"); pair.innerHTML = "";
   if (n >= 2) {
     const sorted = [...swings].sort((a, b) => dev(a) - dev(b));
-    const best = sorted[0], worst = sorted[n - 1];
-    if (dev(worst) - dev(best) >= 2) [[best, "Tu mejor swing"], [worst, "El que más te mueves"]].forEach(([sw, lab2]) => {
+    const best = bestSwing(), worst = sorted[n - 1];
+    if (best !== worst && (best.good || dev(worst) - dev(best) >= 2)) [[best, "Tu mejor swing"], [worst, "El que más te mueves"]].forEach(([sw, lab2]) => {
       const b = document.createElement("button");
       b.innerHTML = `<small>${lab2}</small><img alt="" src="${sw.imgs[2] || ""}"><span>Swing ${sw.n} · ${sw.short}</span>`;
       b.onclick = () => showDetail(sw);
@@ -976,10 +1180,10 @@ function renderDetail(st, n, prev, showSeen) {
 
   $("sum-all").style.display = n > 1 ? "" : "none";
   const list = $("sum-list"); list.innerHTML = "";
-  if (n > 1) swings.forEach((sw) => {
+  if (n > 1) [...swings.filter((s) => s.good), ...swings.filter((s) => !s.good)].forEach((sw) => {
     const b = document.createElement("button");
-    b.className = "sum-row";
-    b.innerHTML = `<img alt="" src="${sw.imgs[2] || ""}"><span><b>Swing ${sw.n}</b><span>${sw.short}</span></span><i aria-hidden="true">›</i>`;
+    b.className = "sum-row" + (sw.good ? " is-good" : "");
+    b.innerHTML = `<img alt="" src="${sw.imgs[2] || ""}"><span><b>Swing ${sw.n}${sw.good ? " · bueno" : ""}</b><span>${[sw.short, sw.club && clubName(sw.club)].filter(Boolean).join(" · ")}</span></span><i aria-hidden="true">›</i>`;
     b.onclick = () => showDetail(sw);
     list.appendChild(b);
   });
@@ -1048,7 +1252,7 @@ function endBlock() {
   if (!drill) return;
   running = false; drill.ended = true;
   if (!drill.done) { drill = null; drillHead(); return renderSummary(); }
-  show("s-ball");
+  askBall();
 }
 const drillView = { scr: $("s-drill-result"), canvas: $("dr-canvas"), cap: $("dr-cap"), again: $("b-dr-replay"), reveal: false };
 function drillResult() {
@@ -1158,6 +1362,8 @@ function openSheet() {
   const date = new Date().toLocaleDateString("es-ES", { day: "numeric", month: "long" });
   const unit = { up: (v) => `Media: sube ${v} cm`, down: (v) => `Media: baja ${-v} cm`, sway: (v) => `Media: ${v} cm hacia atrás`, hang: () => "La cadera no pasa de donde empezó", close: (v) => `Media: la cadera se acerca ${v} cm a la bola en el golpe`,
                  tall: (v) => `Inclinación media del tronco: ${v}° (referencia 35-45°)`, crouch: (v) => `Inclinación media del tronco: ${v}° (referencia 35-45°)`, turn: (v) => `Arriba los hombros miden el ${v} % de su ancho inicial (medida aproximada)` };
+  const bg = goodCount() ? bestSwing() : null;
+  const goodItem = bg ? `<div class="sheet-item">${bg.imgs[2] ? `<img alt="" src="${bg.imgs[2]}">` : ""}<div><b>Su mejor swing de hoy</b><i>swing ${bg.n}${bg.club ? " · " + clubName(bg.club) : ""}</i>${goodCommon(swings.filter((s) => s.good)).map((t) => `<span>${t}</span>`).join("")}</div></div>` : "";
   const seen = st.seen.map((f) => {
     if (f.k === "tempo") { const t = f.tempo; return `<div class="sheet-item"><div><b>${seenText(f, n, st).name}</b><i>tempo</i><span>Subida ${secs(t.up)} s, bajada ${secs(t.down)} s, relación ${t.ratio.toFixed(1).replace(".", ",")} a 1. La subida varía un ${Math.round(t.spread * 100)} % entre swings.</span></div></div>`; }
     const X = FAULTS[f.k], hit = swings.filter(isFault[f.k]);
@@ -1172,9 +1378,9 @@ function openSheet() {
     <div class="sum-head"><p class="over">Hoja para la clase</p><h1>Sesión del ${date}</h1>
     <p class="lead">${n} ${n === 1 ? "swing" : "swings"} · vista ${front ? "de frente" : "de lado"}</p></div>
     <p class="sum-section">Qué vio Baffy</p>
-    ${seen || `<div class="sum-card"><p class="sum-note" style="margin:0">${st.enough ? "Nada que se repita en más de la mitad de los swings." : `Con menos de ${MIN_SWINGS} swings Baffy no afirma nada.`}</p></div>`}
+    ${goodItem}${seen || `<div class="sum-card"><p class="sum-note" style="margin:0">${st.enough ? "Nada que se repita en más de la mitad de los swings." : `Con menos de ${MIN_SWINGS} swings Baffy no afirma nada.`}</p></div>`}
     <p class="sheet-small">Baffy mide la altura de la cabeza y el ritmo; de frente, la cadera a los lados y el giro de hombros; desde atrás, la postura al colocarse y si la cadera se acerca a la bola. Las medidas son aproximadas.</p>
-    <p class="sum-section">Cómo salió la bola</p><ul class="sheet-list">${balls}</ul>
+    <p class="sum-section">Cómo salió la bola</p><ul class="sheet-list">${balls}${goodCount() ? `<li>Swings buenos (los marca el jugador): ${goodCount()} de ${n}${clubsToday().length > 1 ? " · " + clubsToday().filter((g) => g.good.length).map((g) => `${g.club ? clubName(g.club) : "sin palo"} ${g.good.length} de ${g.list.length}`).join(", ") : ""}.</li>` : ""}${clubsToday().filter((g) => g.club && paloMeters(sessionId, g.club)).map((g) => `<li>${clubName(g.club)}: media de hoy ${toUnit(paloMeters(sessionId, g.club))} ${unitLabel()}.</li>`).join("")}</ul>
     <p class="sum-section">Qué se practicó</p><ul class="sheet-list">${drills || "<li>Ningún ejercicio elegido.</li>"}</ul>
     <p class="sum-section">Cómo va</p><ul class="sheet-list"><li>${lastNote || "Primera sesión guardada."}</li></ul>`;
   let saved = {}; try { saved = JSON.parse(localStorage.getItem("baffy.coachNote") || "{}"); } catch {}
@@ -1257,7 +1463,9 @@ window.BAFFY = {
     return { swings: st.n, suficientes: st.enough, bola: st.ball, vistos: st.seen.map((f) => ({ fallo: FAULTS[f.k].seen, veces: f.count })),
              veces_por_medida: Object.fromEntries(Object.keys(isFault).map((k) => [(FAULTS[k] ? FAULTS[k].seen : k) + (DATA_ONLY.has(k) ? " (estimación, no es un fallo confirmado)" : ""), cnt(k)])),
              ritmo: t ? { subida_s: +(t.up / 1000).toFixed(2), bajada_s: +(t.down / 1000).toFixed(2), relacion: +t.ratio.toFixed(1) } : null,
-             cabeza_fuera_de_su_altura_cm: st.avg };
+             cabeza_fuera_de_su_altura_cm: st.avg,
+             swings_buenos: goodCount() ? { cuantos: goodCount(), en_comun: goodCommon(swings.filter((s) => s.good)), diferencia: goodDiff(swings.filter((s) => s.good), swings.filter((s) => !s.good)) || null } : null,
+             palos: clubsToday().filter((g) => g.club).map((g) => ({ palo: clubName(g.club), swings: g.list.length, buenos: g.good.length, media_metros: paloMeters(sessionId, g.club) || null })) };
   },
 };
 
