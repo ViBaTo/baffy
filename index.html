@@ -8,14 +8,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Baffy">
 <title>Baffy</title>
-<script src="i18n.js?v=9"></script>
+<script src="i18n.js?v=10"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=27">
+<link rel="stylesheet" href="styles.css?v=28">
 <link rel="stylesheet" href="profile.css?v=15">
 <link rel="stylesheet" href="baffy.css?v=4">
 <link rel="stylesheet" href="nav.css?v=2">
@@ -54,6 +54,10 @@
       <div class="row" id="row-hand"><span>Juegas</span>
         <div class="seg light" id="hand-choice"><button data-hand="right">Diestro</button><button data-hand="left">Zurdo</button></div>
       </div>
+      <div class="row"><span>Te grabas</span>
+        <div class="seg light" id="vista-choice"><button data-vista="side">Desde atrás</button><button data-vista="front">De frente</button></div>
+      </div>
+      <small id="vista-help"></small>
       <div class="row"><span>Cámara</span>
         <div class="seg light" id="cam-choice"><button data-cam="front">Delantera</button><button data-cam="rear">Trasera</button></div>
       </div>
@@ -117,6 +121,7 @@
     <div class="molde" id="r-molde"></div>
     <button class="good-btn" id="b-good" aria-pressed="false"><i aria-hidden="true"></i><span>Marcar como bueno</span></button>
     <details class="howto" id="r-howto"><summary>Cómo practicarlo</summary><p id="r-drill"></p></details>
+    <details class="howto" id="r-nums"><summary>Todo lo medido en este swing</summary><ul class="looked" id="r-nums-list"></ul></details>
     <div class="vs" id="r-vs"></div>
     <div class="hint" id="r-hint"></div>
     <div class="btn-row">
@@ -281,7 +286,7 @@
 </section>
 
 <script type="module" src="profile.js?v=20"></script>
-<script type="module" src="app.js?v=28"></script>
+<script type="module" src="app.js?v=29"></script>
 <script type="module" src="baffy.js?v=6"></script>
 <script type="module" src="nav.js?v=2"></script>
 <script type="module" src="ref.js?v=4"></script>
