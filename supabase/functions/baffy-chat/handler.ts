@@ -98,10 +98,26 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
 ];
 
 type Entrada = { role: "user" | "assistant"; content: string };
+// Imágenes paradas de la sesión de hoy que manda el móvil con la pregunta: JPEG en base64 y una frase que dice qué es cada una.
+type Imagen = { que: string; data: string };
+const MAX_IMAGENES = 3, MAX_IMAGEN = 400_000;
 
-function valida(body: unknown): { messages: Entrada[]; context: Contexto } | string {
+function imagenes(v: unknown): Imagen[] {
+  if (!Array.isArray(v)) return [];
+  const out: Imagen[] = [];
+  for (const i of v as Imagen[]) {
+    if (out.length >= MAX_IMAGENES) break;
+    if (!i || typeof i.data !== "string" || typeof i.que !== "string") continue;
+    // Solo JPEG de un tamaño razonable; lo demás se ignora sin romper la conversación.
+    if (i.data.length > MAX_IMAGEN || !i.data.startsWith("/9j/") || !/^[A-Za-z0-9+/]+={0,2}$/.test(i.data)) continue;
+    out.push({ que: i.que.slice(0, 200), data: i.data });
+  }
+  return out;
+}
+
+export function valida(body: unknown): { messages: Entrada[]; context: Contexto; images: Imagen[] } | string {
   if (!body || typeof body !== "object") return "Petición vacía.";
-  const b = body as { messages?: unknown; context?: unknown };
+  const b = body as { messages?: unknown; context?: unknown; images?: unknown };
   if (!Array.isArray(b.messages) || !b.messages.length) return "Falta la conversación.";
   if (b.messages.length > MAX_MENSAJES) return "La conversación es demasiado larga. Empieza una nueva.";
   const messages: Entrada[] = [];
@@ -113,7 +129,7 @@ function valida(body: unknown): { messages: Entrada[]; context: Contexto } | str
   if (messages[0].role !== "user" || messages[messages.length - 1].role !== "user") return "La conversación tiene que empezar y acabar con el jugador.";
   const context = (b.context && typeof b.context === "object" ? b.context : {}) as Contexto;
   if (JSON.stringify(context).length > MAX_CONTEXTO) return "La ficha del jugador es demasiado grande.";
-  return { messages, context };
+  return { messages, context, images: imagenes(b.images) };
 }
 
 export async function handler(req: Request, env: (k: string) => string | undefined): Promise<Response> {
@@ -137,6 +153,18 @@ export async function handler(req: Request, env: (k: string) => string | undefin
     { type: "text", text: [fichaJugador(ok.context), idioma(ok.context)].filter(Boolean).join("\n\n") },
   ];
   const messages: Anthropic.Beta.BetaMessageParam[] = ok.messages.map((m) => ({ role: m.role, content: m.content }));
+  // Las imágenes van delante de la última pregunta del jugador, cada una con su frase.
+  if (ok.images.length) {
+    const ultima = ok.messages[ok.messages.length - 1].content;
+    messages[messages.length - 1] = { role: "user", content: [
+      { type: "text", text: "Imágenes paradas de la sesión de hoy, sacadas por la app (el jugador no las ha elegido ni las ve aquí):" },
+      ...ok.images.flatMap((i, n): Anthropic.Beta.BetaContentBlockParam[] => [
+        { type: "text", text: `Imagen ${n + 1}. ${i.que}` },
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: i.data } },
+      ]),
+      { type: "text", text: ultima },
+    ] };
+  }
 
   const enc = new TextEncoder();
   const body$ = new ReadableStream<Uint8Array>({

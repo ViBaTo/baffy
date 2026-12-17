@@ -36,6 +36,8 @@ function context() {
   };
 }
 
+async function pics() { try { return (window.BAFFY && window.BAFFY.pics ? await window.BAFFY.pics() : []) || []; } catch { return []; } }
+
 // ---------- pintar ----------
 const SUGGEST = ["¿Cómo ves mi swing?", "¿Qué trabajo esta semana?", "¿A qué hándicap puedo llegar?"];
 const PARTS = { semana: "Tu semana", mes: "Tu mes", proyeccion: "A dónde puedes llegar" };
@@ -112,7 +114,8 @@ async function ask(text) {
     const res = await fetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(API_KEY ? { apikey: API_KEY, Authorization: `Bearer ${API_KEY}` } : {}) },
-      body: JSON.stringify({ messages: chat.slice(-30).filter((m, i, a) => i > 0 || m.role === "user").map(({ role, content }) => ({ role, content })), context: context() }),
+      // Con una sesión abierta, Baffy recibe también dos o tres imágenes paradas de hoy (tu bueno y el fallo que más se repite).
+      body: JSON.stringify({ messages: chat.slice(-30).filter((m, i, a) => i > 0 || m.role === "user").map(({ role, content }) => ({ role, content })), context: context(), images: await pics() }),
     });
     if (!res.ok || !res.body) { failed = (await res.json().catch(() => ({}))).error || "Algo ha fallado. Prueba otra vez."; throw new Error("http"); }
     const reader = res.body.getReader(), dec = new TextDecoder();

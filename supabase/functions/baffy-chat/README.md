@@ -8,6 +8,6 @@ El servidor de "Pregúntale a Baffy". Recibe la conversación y la ficha del jug
 
 Secreto necesario: `ANTHROPIC_API_KEY`.
 
-Petición: `POST { messages: [{ role, content }], context }`. Respuesta: `text/event-stream` con líneas `data: {"t": "text" | "plan" | "dato" | "error" | "done", "v": ...}`.
+Petición: `POST { messages: [{ role, content }], context, images? }`. `images` es opcional: hasta tres `{ que, data }` (JPEG en base64 y una frase que dice qué es), que Baffy ve junto a la última pregunta. Respuesta: `text/event-stream` con líneas `data: {"t": "text" | "plan" | "dato" | "error" | "done", "v": ...}`.
 
 En el móvil, `baffy.js` guarda: `baffy.chat` (conversación), `baffy.plan` (semana, mes y proyección) y `baffy.notes` (datos que cuenta el jugador). Lee `baffy.profile`, `baffy.progress`, `baffy.sessions`, `baffy.focus`, `baffy.coach`, `baffy.coachNote` y `baffy.hand`.
