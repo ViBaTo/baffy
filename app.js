@@ -2,7 +2,7 @@
 // Todo se analiza en el propio móvil con MediaPipe Pose Landmarker.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
 import { findShaft, shaftAngle } from "./club.js?v=1";
-import { CLUBS, clubName, parseSaid, canListen, listen, stopListening, say, unlockVoice, keepPalos, setPaloMeters, paloMeters, toUnit, fromUnit, unitLabel } from "./shots.js?v=1";
+import { CLUBS, clubName, parseSaid, canListen, listen, stopListening, say, unlockVoice, keepPalos, setPaloMeters, paloMeters, toUnit, fromUnit, unitLabel } from "./shots.js?v=2";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -60,6 +60,7 @@ function setCam(state, icon, title, sub) {
   }
   $("cam-sub").textContent = sub || "";
   if (camMode === "rear" && running) cue(state === "bad" ? icon : "", sub);
+  if (state === "bad" && running) talkCam(title.replace(/<br>/g, " ") + ".");
 }
 // Con la cámara trasera no ves la pantalla: cada aviso tiene su sonido y se repite mientras siga.
 // Un grave largo: aléjate. Dos graves: acércate. Tres graves: no te veo o falta luz. Uno medio: sube los brazos.
@@ -140,6 +141,8 @@ async function initModel() {
 }
 
 $("b-camera").onclick = async () => {
+  // Con este toque se desbloquea la voz del iPhone; si Baffy va a hablar, empieza ya.
+  if (talks()) { stopListening(); talkCam("Vale. Deja el móvil y colócate.", true); } else unlockVoice();
   heightCm = Math.min(220, Math.max(120, Number($("i-height").value) || 175));
   localStorage.setItem("baffy.height", String(heightCm));
   $("setup-msg").textContent = "";
@@ -148,7 +151,6 @@ $("b-camera").onclick = async () => {
     $("setup-msg").textContent = "No he podido abrir la cámara. Revisa el permiso de cámara para este sitio en Ajustes.";
     return;
   }
-  if (voiceOn) unlockVoice();
   mirror = camMode === "front";
   $("s-cam").classList.toggle("rear", !mirror);
   if (camMode === "rear") setMode("seguida"); // sin pantalla a la vista, los resultados se miran al final
@@ -254,27 +256,58 @@ setVoice(voiceOn);
 
 const BALL_SAY = { recta: "Recta", derecha: "A la derecha", izquierda: "A la izquierda", suelo: "Por el suelo", cielo: "Al cielo" };
 const tr = (t) => (window.BaffyT ? window.BaffyT(t) : t);
-let earFor = null;
+// ---------- Baffy te habla ----------
+// Con la cámara trasera (no ves la pantalla) o con «Hablarle a Baffy», Baffy dice en voz lo que hace:
+// que está listo, cada swing que guarda, que te escucha, y lo que ha entendido y guardado.
+// En el iPhone la voz no suena mientras el micrófono escucha: por eso primero habla y después escucha.
+const talks = () => voiceOn || camMode === "rear";
+let lastTalk = "", lastTalkAt = 0;
+// Avisos de la cámara: el mismo no se repite antes de ocho segundos, y ninguno pisa al anterior antes de dos y medio.
+function talkCam(text, now) {
+  if (!talks()) return;
+  const t = performance.now();
+  if (!now && ((text === lastTalk && t - lastTalkAt < 8000) || t - lastTalkAt < 2500)) return;
+  lastTalk = text; lastTalkAt = t; speak(text);
+}
+// Decir algo: se deja de escuchar, se habla y, si quedan segundos de escucha de este swing, se vuelve a escuchar.
+function speak(text, then) {
+  stopListening(); $("cam-ear").hidden = true;
+  say(text, () => { then && then(); resumeEar(); });
+}
+let earFor = null, earUntil = 0, earMiss = false;
+function resumeEar() {
+  const left = earUntil - performance.now();
+  if (!voiceOn || !earFor || !swings.includes(earFor) || inSwing || left < 2500 || !running && !$("s-result").classList.contains("active")) return;
+  $("cam-ear").hidden = false;
+  listen({ ms: left, onText: heard, onEnd: (why) => {
+    $("cam-ear").hidden = true;
+    if (/not-allowed|service-not-allowed|audio-capture/.test(why)) { earFor = null; setVoice(false, "No he podido usar el micrófono en este móvil. Marca tus buenos levantando una mano."); say("No puedo usar el micrófono en este móvil. Marca tus buenos levantando una mano."); }
+  } });
+}
+// Tras cada swing: Baffy dice que lo ha guardado (y, si hay swings buenos guardados, qué cambia) y después escucha.
 function hearShot(sw) {
-  if (!voiceOn) return;
-  earFor = sw; $("cam-ear").hidden = false;
-  listen({ ms: MARK_MS, onText: heard, onEnd: (why) => { $("cam-ear").hidden = true; if (/not-allowed|service-not-allowed/.test(why)) setVoice(false, "No he podido usar el micrófono en este móvil. Marca tus buenos levantando una mano."); } });
+  const d = snd === "voz" || talks() ? vsMolde(sw) : null, like = d ? " " + tr(d.length ? d[0].t : "Como tus buenos.") : "";
+  if (!talks()) { if (snd === "voz" && like && mode === "seguida" && !drill) setTimeout(() => say(like), 500); return; }
+  earFor = voiceOn ? sw : null; earMiss = false; earUntil = 0;
+  setTimeout(() => speak(tr(`Swing ${sw.n} guardado.`) + like + (voiceOn ? " " + tr("Te escucho.") : ""), () => { earUntil = performance.now() + MARK_MS; }), 450);
 }
 function heard(text) {
   const p = parseSaid(text), sw = earFor && swings.includes(earFor) ? earFor : null, out = [];
   if (p.undo) { if (sw && (sw.good || sw.shot || sw.dist)) { if (sw.good) markGood(sw, false, true); sw.shot = null; sw.dist = 0; out.push("Borrado"); } }
   else {
-    if (p.club && p.club !== club) { setClub(p.club); out.push(clubName(p.club)); }
+    if (p.club && p.club !== club) { setClub(p.club); out.push(tr("Cambio a") + " " + tr(clubName(p.club))); }
+    else if (p.club) out.push(tr("Sigues con") + " " + tr(clubName(p.club)));
     if (p.club && sw && !sw.club) sw.club = p.club; // si aún no habías elegido palo, vale también para el swing que acabas de hacer
-    if (sw && p.good !== undefined && p.good !== sw.good) { markGood(sw, p.good, true); out.push(p.good ? "Buena" : "Quitada"); }
-    if (sw && p.ball && p.ball !== sw.shot) { sw.shot = p.ball; out.push(BALL_SAY[p.ball]); }
-    if (sw && p.dist && p.dist !== sw.dist) { sw.dist = fromUnit(p.dist); out.push(`${p.dist}`); }
+    if (sw && p.good !== undefined) { if (p.good !== sw.good) markGood(sw, p.good, true); out.push(p.good ? "Buena, guardada" : "Quitada"); }
+    if (sw && p.ball) { sw.shot = p.ball; out.push(BALL_SAY[p.ball]); }
+    if (sw && p.dist) { sw.dist = fromUnit(p.dist); out.push(`${p.dist} ${tr(unitLabel() === "yd" ? "yardas" : "metros")}`); }
   }
   // Lo que ha oído, en grande: así se ve si la voz funciona en este móvil.
   if ($("s-cam").classList.contains("active")) $("cam-sub").textContent = `Te he oído: «${text.trim()}»`;
-  if (!out.length) return;
-  say(out.map(tr).join(", "));
   if (sw && $("s-result").classList.contains("active") && shownSw === sw) paintGood(sw);
+  // Y de palabra: lo que ha entendido. Si no ha entendido nada, lo dice una vez por swing.
+  if (out.length) speak(out.map(tr).join(". ") + ".");
+  else if (!earMiss) { earMiss = true; speak("No te he entendido."); }
 }
 
 // ---------- tu molde: tus swings buenos de todos los días ----------
@@ -361,13 +394,6 @@ function headTone(cm) {
   headOsc.g.gain.setTargetAtTime(on ? 0.3 : 0.0001, t, 0.03);
   headOsc.on = on;
 }
-// Tras el swing, de palabra: lo primero que cambia frente a tus buenos, o que se parece.
-function sayMolde(sw) {
-  if (snd !== "voz" || voiceOn || mode !== "seguida" || drill) return;
-  const d = vsMolde(sw); if (!d) return;
-  setTimeout(() => say(tr(d.length ? d[0].t : "Como tus buenos.")), 500);
-}
-
 // ---------- marcar el swing bueno ----------
 // Después de cada swing, durante diez segundos, levantar una mano por encima de la cabeza (la otra abajo, con el palo)
 // y aguantarla un segundo marca ese swing como bueno. Otra vez, se quita. Suena distinto a todo lo demás.
@@ -390,7 +416,7 @@ function markGood(sw, on, quiet) {
   if (!swings.includes(sw) || sw.good === on) return;
   sw.good = on; keepMolde(sw, on);
   if (on) [784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 110), i * 120)); else tone(262, 380);
-  if (!quiet && voiceOn) say(on ? "Buena" : "Quitada");
+  if (!quiet && talks()) speak(on ? "Buena, guardada." : "Quitada.");
   if ($("s-cam").classList.contains("active") && phase !== "checks") {
     setCam("ok", "check", on ? "Bueno.<br>Lo guardo" : "Marca quitada", `Swing ${sw.n}`);
     clearTimeout(markGood.t); markGood.t = setTimeout(() => { if (!inSwing && phase === "ready" && $("s-cam").classList.contains("active")) setCam("ok", "check", "Listo.<br>Haz tu swing", `${goodCount()} ${goodCount() === 1 ? "bueno" : "buenos"} de ${swings.length}`); }, 1800);
@@ -435,6 +461,7 @@ $("b-points").onclick = () => {
 };
 
 function stopAll() {
+  earFor = null; try { speechSynthesis.cancel(); } catch {}
   headTone(0); stopListening(); $("cam-ear").hidden = true; markWin = null;
   running = false; drill = null; drillHead(); renderHome();
   stream?.getTracks().forEach((t) => t.stop());
@@ -553,6 +580,7 @@ function checks(lm, ts) {
   if (ts - okSince > 500) {
     phase = "ready"; tone(880, 160); setTimeout(() => tone(1175, 200), 170);
     setCam("ok", "check", "Listo.<br>Haz tu swing", "No hace falta que toques nada");
+    talkCam("Listo. Haz tu swing.", true);
   } else setCam("ok", "check", "Quieto un momento", "");
 }
 
@@ -662,6 +690,7 @@ function notASwing(why) {
   headTone(0);
   inSwing = false; addr = null; addrBuf = []; top = null; low = null; frames = []; pre = [];
   setCam("ok", "check", "Listo.<br>Haz tu swing", why || "Eso no parecía un swing.");
+  talkCam(why || "Eso no parecía un swing.", true);
 }
 
 // ---------- resultado ----------
@@ -878,7 +907,7 @@ function saveSwing(topF, impF, apexF) {
   openMark(sw);
   if (mode === "uno") { tone(784, 160); showDetail(sw); }
   else { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Listo.<br>Haz tu swing", sw.n <= 2 && !goodCount() ? `Swing ${sw.n} guardado. Si ha sido buena, levanta una mano.` : `Swing ${sw.n} guardado` + ((vsMolde(sw) || [0]).length ? "" : " · como tus buenos")); }
-  hearShot(sw); sayMolde(sw);
+  hearShot(sw);
 }
 function loadBest() { try { return JSON.parse(localStorage.getItem("baffy.best2") || "{}"); } catch { return {}; } }
 
@@ -1067,7 +1096,7 @@ function autoBall(list) {
   return miss && c[miss] >= noted.length / 3 ? miss : null;
 }
 function askBall() {
-  stopListening(); $("cam-ear").hidden = true; markWin = null;
+  earFor = null; stopListening(); $("cam-ear").hidden = true; markWin = null;
   const auto = autoBall(swings.slice(ballAskedAt));
   if (auto !== undefined) return answerBall(auto);
   show("s-ball");

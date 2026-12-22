@@ -115,15 +115,20 @@ export function stopListening() {
 export const listening = () => !!rec;
 
 // Baffy contesta en voz alta (en el idioma de la app). En el iPhone solo funciona tras un primer toque: unlockVoice().
-export function say(text) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
+export function say(text, onDone) {
+  let done = false, timer = 0;
+  const end = () => { if (done) return; done = true; clearTimeout(timer); onDone && onDone(); };
+  if (typeof window === "undefined" || !window.speechSynthesis) return end();
   const t = window.BaffyT ? window.BaffyT(text) : text;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t), L = window.BaffyLocale || "es-ES"; u.lang = L; u.rate = 1.05;
     const vs = speechSynthesis.getVoices(), v = vs.find((x) => x.lang === L) || vs.find((x) => x.lang.slice(0, 2) === L.slice(0, 2)); if (v) u.voice = v;
+    u.onend = end; u.onerror = end;
+    // Por si el móvil no avisa de que ha terminado de hablar: se sigue igualmente al cabo de un rato.
+    timer = setTimeout(end, 1200 + t.length * 85);
     speechSynthesis.speak(u);
-  } catch {}
+  } catch { end(); }
 }
 export function unlockVoice() { try { if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch {} }
 
