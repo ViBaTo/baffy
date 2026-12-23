@@ -4,7 +4,7 @@
 //
 // Claves:
 //   baffy.profile  { name, surname, email, phone, marketing, club, hcp, noHcp, coachHcp, classDay, since }  (al entrar solo se piden los cuatro primeros)
-//   baffy.log      [{ id, date, n, counts:{fallo:n}, tempo:bool, front, side, ball }]  una entrada por sesión
+//   baffy.log      [{ id, date, n, counts:{fallo:n}, tempo:bool, front, side, balls:{dirección:n} }]  una entrada por sesión
 //   baffy.progress resumen calculado (puntos, palos, hándicap de swing, estado de cada problema, hitos)
 //   baffy.clubs    cuántos palos se han celebrado ya
 //   baffy.inv      código de invitación con el que se abrió la app (?inv=CODIGO)
@@ -84,23 +84,52 @@ export const CLUBS = [
 const DAY = 864e5;
 const weekOf = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return Math.round(d.getTime() / DAY / 7); };
 
-function sessionFaults(s) {
-  // Igual que en el resumen: cuenta si sale en más de la mitad de los swings, con cinco o más.
+// Se repite: tres veces o más y al menos uno de cada cuatro swings. Casi no sale: como mucho uno de cada diez. (Las mismas cifras en app.js.)
+const repeats = (count, n) => count >= 3 && count >= n / 4, rare = (count, n) => count <= n / 10;
+// Hasta el 23-dic un fallo contaba solo en más de la mitad de los swings. Los puntos ganados con esa regla no se quitan.
+const RULE_SINCE = Date.UTC(2026, 11, 23, 19);
+
+function sessionFaults(s, old = false) {
+  // Igual que en el resumen, con cinco swings o más. clean: tan pocas veces que cuenta para darlo por superado.
   const out = {};
   for (const k of Object.keys(VIEW)) {
     const base = VIEW[k] === "any" ? s.n : s[VIEW[k]] || 0;
     const checked = base >= RULES.minSwings;
     const count = (s.counts && s.counts[k]) || 0;
-    const fault = k === "tempo" ? !!s.tempo : checked && count > base / 2;
-    out[k] = { checked: k === "tempo" ? base >= 6 : checked, fault, rate: base ? count / base : 0 };
+    const fault = k === "tempo" ? !!s.tempo : checked && (old ? count > base / 2 : repeats(count, base));
+    out[k] = { checked: k === "tempo" ? base >= 6 : checked, fault, clean: old || k === "tempo" ? !fault : rare(count, base), rate: base ? count / base : 0 };
   }
-  if (out.up.fault && out.close.fault) out.close.fault = false; // misma causa: no se cuenta dos veces
+  // Misma causa: no se cuenta dos veces. Se queda la que más sale; la otra ni suma ni se da por superada.
+  if (out.up.fault && out.close.fault) { if (old) { out.close.fault = false; out.close.clean = true; } else out[out.close.rate > out.up.rate ? "up" : "close"].checked = false; }
   return out;
+}
+
+// Pone al día el estado de cada problema con una sesión y devuelve los puntos que da.
+function track(faults, s, f) {
+  const won = [];
+  for (const k of Object.keys(f)) {
+    const x = f[k]; if (!x.checked) continue;
+    const st = faults[k];
+    if (x.fault) {
+      if (!st) faults[k] = { k, state: "visto", first: s.date, last: s.date, times: 1, clean: 0, rate: x.rate };
+      else {
+        if (st.state === "superado") st.back = s.date;
+        st.state = st.back ? "vuelto" : "trabajando";
+        if (x.rate <= st.rate - 0.2) won.push([RULES.improve, "mejora"]);
+        st.last = s.date; st.times++; st.clean = 0; st.rate = x.rate;
+      }
+    } else if (st && st.state !== "superado") {
+      st.clean = x.clean ? st.clean + 1 : 0; st.rate = x.rate;
+      if (st.clean >= 2) { st.state = "superado"; st.done = s.date; won.push([st.back ? RULES.overcome / 2 : RULES.overcome, "superado"]); }
+      else { st.state = "mejorando"; won.push([RULES.improve, "mejora"]); }
+    }
+  }
+  return won;
 }
 
 export function compute(log = read("baffy.log", []), profile = read("baffy.profile", {}), now = Date.now()) {
   const sessions = [...log].sort((a, b) => a.date - b.date);
-  const faults = {}, events = [], perSession = [];
+  const faults = {}, oldFaults = {}, events = [], perSession = [];
   let points = 0, swings = 0, streak = 0, lastWeek = null, bestStreak = 0;
   const add = (date, pts, why) => { points += pts; events.push({ date, pts, why }); return pts; };
 
@@ -117,24 +146,9 @@ export function compute(log = read("baffy.log", []), profile = read("baffy.profi
       if (streak >= 2) add(s.date, Math.min((streak - 1) * RULES.streakStep, RULES.streakCap), "racha");
       lastWeek = w;
     }
-    const f = sessionFaults(s);
-    for (const k of Object.keys(f)) {
-      const x = f[k]; if (!x.checked) continue;
-      const st = faults[k];
-      if (x.fault) {
-        if (!st) faults[k] = { k, state: "visto", first: s.date, last: s.date, times: 1, clean: 0, rate: x.rate };
-        else {
-          if (st.state === "superado") st.back = s.date;
-          st.state = st.back ? "vuelto" : "trabajando";
-          if (x.rate <= st.rate - 0.2) add(s.date, RULES.improve, "mejora");
-          st.last = s.date; st.times++; st.clean = 0; st.rate = x.rate;
-        }
-      } else if (st && st.state !== "superado") {
-        st.clean++; st.rate = x.rate;
-        if (st.clean >= 2) { st.state = "superado"; st.done = s.date; add(s.date, st.back ? RULES.overcome / 2 : RULES.overcome, "superado"); }
-        else { st.state = "mejorando"; add(s.date, RULES.improve, "mejora"); }
-      }
-    }
+    // Antes del cambio de regla los puntos salen de la regla antigua; el estado de cada problema, siempre de la nueva.
+    const won = track(faults, s, sessionFaults(s));
+    for (const [pts, why] of s.date < RULE_SINCE ? track(oldFaults, s, sessionFaults(s, true)) : won) add(s.date, pts, why);
     perSession.push({ id: s.id, date: s.date, pts: points - before, total: points, done: Object.values(faults).filter((x) => x.state === "superado").length });
   }
 
@@ -242,7 +256,7 @@ export function record(s) {
   const log = read("baffy.log", []);
   const i = log.findIndex((x) => x.id === s.id);
   const prevPts = compute(log.filter((x) => x.id !== s.id)).points;
-  const entry = { id: s.id, date: i >= 0 ? log[i].date : s.id, n: s.n, counts: s.counts || {}, tempo: !!s.tempo, front: s.front || 0, side: s.side || 0, ball: s.ball || null };
+  const entry = { id: s.id, date: i >= 0 ? log[i].date : s.id, n: s.n, counts: s.counts || {}, tempo: !!s.tempo, front: s.front || 0, side: s.side || 0, balls: s.balls || {} };
   if (i >= 0) log[i] = entry; else log.push(entry);
   write("baffy.log", log);
   const p = snapshot(compute(log));
@@ -595,7 +609,7 @@ function swingCard() {
     const seen = log.filter((e) => (m.view === "front" ? e.front > e.side : m.view === "side" ? e.side >= e.front : true) && e.n).slice(-2);
     if (!seen.length) return `<div class="pf-row msr na"><b>${m.name}</b><span>Grábate ${m.view === "front" ? "de frente" : "desde atrás"}</span></div>`;
     if (m.est) return `<div class="pf-row msr info"><b>${m.name}</b><span>Estimación</span></div>`;
-    const bad = (e) => (m.ks[0] === "tempo" ? !!e.tempo : m.ks.some((k) => (e.counts[k] || 0) > e.n / 2));
+    const bad = (e) => (m.ks[0] === "tempo" ? !!e.tempo : m.ks.some((k) => repeats(e.counts[k] || 0, e.n)));
     const last = seen[seen.length - 1];
     const st = bad(last) ? "Trabajándolo" : seen.some(bad) ? "Mejorando" : "Bien";
     return `<div class="pf-row msr ${st === "Bien" ? "ok" : "work"}"><b>${m.name}</b><span>${st}</span></div>`;
@@ -606,7 +620,7 @@ function swingCard() {
 async function faultDetail(k, p) {
   const F = (window.BaffyFaults || {})[k], f = p.faults.find((x) => x.k === k);
   if (!F || !f) return;
-  const log = read("baffy.log", []), times = log.filter((e) => (e.counts[k] || 0) > e.n / 2).length;
+  const log = read("baffy.log", []), times = log.filter((e) => repeats(e.counts[k] || 0, e.n)).length;
   const a = await mediaGet(k + ":antes");
   const el = $("pf-ceremony");
   el.innerHTML = `<div class="cer-in fd"><p class="over">${STATE[f.state]}</p><h1>${esc(F.seen)}</h1>${a ? `<img class="fd-img" alt="" src="${a.src}">` : ""}
