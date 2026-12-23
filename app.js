@@ -479,7 +479,7 @@ function resetSession() {
   phase = "checks"; clubOkAt = 0; lastLightAt = 0; lightOk = true; okSince = 0;
   ["body", "light", "club"].forEach((k) => setPill(k, false));
   markWin = null; shownSw = null;
-  swings = []; swingCount = 0; sessionId = Date.now(); ballAnswer = null; ballAskedAt = 0; chosen = null; ballLog = []; drillLog = []; drill = null; drillHead(); updateCount(); setMode(mode);
+  swings = []; swingCount = 0; sessionId = Date.now(); chosen = null; drillLog = []; drill = null; drillHead(); updateCount(); setMode(mode);
   resetSwing();
 }
 function resetSwing() {
@@ -1068,38 +1068,32 @@ async function playClip(sw, o = { scr: $("s-result"), canvas: $("r-canvas"), cap
 }
 
 // ---------- resumen de la sesión ----------
-// Pregunta de la bola → una idea arriba → lista de lo visto (hasta tres, la recomendada primero) → ejercicio de lo elegido.
+// Una idea arriba → lista de lo visto (hasta tres, la recomendada primero) → ejercicio de lo elegido.
 const dev = (s) => Math.max(Math.abs(s.riseTop), s.riseImp, 0); // lo que cuenta: moverse al subir el palo o levantarse en el golpe
 const isFault = Object.fromEntries(Object.keys(FAULTS).map((k) => [k, (s) => !!(s.flags && s.flags[k])]));
-let ballLog = [], lastNote = "";
-let ballAnswer = null, ballAskedAt = 0, chosen = null;
+// Se repite: tres veces o más y al menos uno de cada cuatro. Casi no sale: como mucho uno de cada diez. (Las mismas cifras en profile.js.)
+const repeats = (count, n) => count >= 3 && count >= n / 4, rare = (count, n) => count <= n / 10;
+let lastNote = "", chosen = null;
 
-const BALLS = [
-  ["recta", "Recta", '<path d="M42 56V12"/><path d="M34 20l8-8 8 8"/>'],
-  ["derecha", "A la derecha", '<path d="M30 56c0-22 6-34 26-40"/><path d="M45 13l11 3-5 10"/>'],
-  ["izquierda", "A la izquierda", '<path d="M54 56c0-22-6-34-26-40"/><path d="M39 13l-11 3 5 10"/>'],
-  ["suelo", "Por el suelo", '<path d="M8 50h68" stroke-dasharray="2 5"/><path d="M12 42h54"/><path d="M58 35l8 7-8 7"/>'],
-  ["cielo", "Al cielo", '<path d="M8 56h68" stroke-dasharray="2 5"/><path d="M16 54C22 8 50 4 62 30"/><path d="M63 18l-1 12-11-4"/>'],
-];
+// Hacia dónde fue cada bola: solo lo que el jugador dice por voz tras el swing (Vicente, 23-dic: en una sesión las bolas son
+// distintas, así que preguntar por la mayoría no sirve). Cada bola se compara con lo que pasó en ese mismo swing.
 const BALL_TEXT = { recta: "bola recta", derecha: "bola a la derecha", izquierda: "bola a la izquierda", suelo: "bola por el suelo", cielo: "bola al cielo" };
-$("ball-grid").innerHTML = BALLS.map(([k, t, p]) => `<button data-ball="${k}"><svg viewBox="0 0 84 64" fill="none" stroke="#1F4D36" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>${t}</button>`).join("");
-document.querySelectorAll("#ball-grid button").forEach((b) => (b.onclick = () => answerBall(b.dataset.ball)));
-$("b-noball").onclick = () => answerBall(null);
-// Si le has dicho a Baffy hacia dónde iba la bola en al menos la mitad de los swings, no hace falta preguntarlo: se cuenta.
-// Recta si lo es más de la mitad; si no, la dirección que más se repite (en un tercio o más); si no, nada claro.
-function autoBall(list) {
-  const noted = list.filter((s) => s.shot);
-  if (noted.length < Math.max(2, list.length / 2)) return undefined;
-  const c = {}; noted.forEach((s) => (c[s.shot] = (c[s.shot] || 0) + 1));
-  if ((c.recta || 0) > noted.length / 2) return "recta";
-  const miss = Object.keys(c).filter((k) => k !== "recta").sort((a, b) => c[b] - c[a])[0];
-  return miss && c[miss] >= noted.length / 3 ? miss : null;
+function ballCounts(list = swings) {
+  const c = {}; list.forEach((s) => { if (s.shot) c[s.shot] = (c[s.shot] || 0) + 1; });
+  return c;
 }
-function askBall() {
-  earFor = null; stopListening(); $("cam-ear").hidden = true; markWin = null;
-  const auto = autoBall(swings.slice(ballAskedAt));
-  if (auto !== undefined) return answerBall(auto);
-  show("s-ball");
+// Un fallo encaja con la bola si sale en al menos dos de esas bolas y en la mitad o más de ellas.
+function ballFit(k) {
+  const to = FAULTS[k].fits, balls = to ? swings.filter((s) => s.shot === to) : [], hit = balls.filter((s) => s.flags[k]).length;
+  return hit >= 2 && hit >= balls.length / 2 ? { to, hit, of: balls.length } : null;
+}
+const FIT_END = { suelo: "que salieron por el suelo", derecha: "que salieron a la derecha" };
+function renderBalls(st) {
+  const c = ballCounts(), keys = Object.keys(c).sort((a, b) => c[b] - c[a]), said = keys.reduce((t, k) => t + c[k], 0);
+  const fits = st.seen.filter((f) => f.k !== "tempo").map((f) => ({ k: f.k, x: ballFit(f.k) })).filter((f) => f.x);
+  $("sum-balls").innerHTML = !said ? "" : `<p class="sum-section">Tus bolas</p><div class="ball-chips">${keys.map((k) => `<span><b>${c[k]}</b> <i>${BALL_SAY[k]}</i></span>`).join("")}</div>` +
+    fits.map(({ k, x }) => `<p class="sum-note line">${FAULTS[k].seen} en ${x.hit} de las ${x.of} ${FIT_END[x.to]}.</p>`).join("") +
+    `<p class="sum-note">Me has dicho hacia dónde fue la bola en ${said} de ${swings.length}.</p>`;
 }
 
 // ---------- tus swings buenos ----------
@@ -1173,12 +1167,6 @@ function renderPalos() {
   }).join("") + `</div><p class="sum-note">Si estás en el campo de prácticas, apunta a ojo la distancia media de hoy con cada palo. La verás en tu perfil.</p>`;
   box.querySelectorAll("[data-palo]").forEach((i) => (i.onchange = () => { const v = Math.round(+i.value); setPaloMeters(sessionId, i.dataset.palo, v >= 10 && v <= 450 ? fromUnit(v) : 0); }));
 }
-function answerBall(k) {
-  ballLog.push({ k, from: ballAskedAt, to: swings.length, block: drill ? drill.k : null }); ballAnswer = k; ballAskedAt = swings.length;
-  if (drill && drill.ended) return drillResult();
-  renderSummary();
-}
-
 const median = (a) => { const b = [...a].sort((p, q) => p - q), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : 0; };
 // Ritmo de la sesión: cuánto tardas en subir y en bajar (medianas), la relación entre los dos y cuánto cambia la subida de un swing a otro.
 function tempoStats() {
@@ -1195,19 +1183,22 @@ function tempoStats() {
 const secs = (ms) => (ms / 1000).toFixed(1).replace(".", ",");
 function sessionStats() {
   const n = swings.length, enough = n >= MIN_SWINGS, order = REAL, tp = tempoStats();
-  const fit = (k) => (FAULTS[k].fits === ballAnswer && ballAnswer ? 1 : 0);
-  // Un fallo cuenta solo si aparece en más de la mitad de los swings (y hay al menos cinco).
-  let found = order.map((k) => ({ k, count: swings.filter(isFault[k]).length })).filter((f) => enough && f.count > n / 2);
-  // Acercarse a la bola y levantarse son la misma causa: no se cuentan dos veces; se enseña "te levantas" y esto lo explica.
-  const both = found.some((f) => f.k === "up") && found.some((f) => f.k === "close");
-  if (both) found = found.filter((f) => f.k !== "close");
+  const fit = (k) => (k !== "tempo" && ballFit(k) ? 1 : 0);
+  // Un fallo cuenta si se repite: al menos tres veces y en uno de cada cuatro swings (y hay al menos cinco).
+  // Vicente, 23-dic: con la regla de «más de la mitad», 9 de 20 swings levantándose se quedaban sin decir.
+  let found = order.map((k) => ({ k, count: swings.filter(isFault[k]).length })).filter((f) => enough && repeats(f.count, n));
+  // Acercarse a la bola y levantarse son la misma causa: no se cuentan dos veces; se enseña la que más sale y la otra la explica.
+  const upF = found.find((f) => f.k === "up"), closeF = found.find((f) => f.k === "close"), both = !!(upF && closeF);
+  if (both) { const drop = closeF.count > upF.count ? "up" : "close"; found = found.filter((f) => f.k !== drop); }
   if (tp && (tp.rushed || tp.uneven)) found.push({ k: "tempo", count: tp.n, tempo: tp });
-  // Orden: lo que encaja con la bola, y después el orden de un profesor (primero lo que pasa antes de mover el palo; el ritmo, al final).
-  const seen = found.sort((a, b) => fit(b.k) - fit(a.k) || order.indexOf(a.k) - order.indexOf(b.k)).slice(0, 3);
+  // Orden: primero lo que sale en la mayoría; después lo que encaja con la bola. Entre los de la mayoría manda el orden de un profesor
+  // (primero lo que pasa antes de mover el palo; el ritmo, al final); entre los demás, el que más sale.
+  const most = (f) => (f.count > n / 2 && f.k !== "tempo" ? 1 : 0);
+  const seen = found.sort((a, b) => most(b) - most(a) || fit(b.k) - fit(a.k) || (most(a) ? 0 : (a.k === "tempo") - (b.k === "tempo") || b.count - a.count) || order.indexOf(a.k) - order.indexOf(b.k)).slice(0, 3);
   const top = seen[0];
   // Con 3 o 4 swings se adelanta lo que más se repite, sin ejercicio ni registro en el perfil.
   const early = !enough && n >= 3 ? order.map((k) => ({ k, count: swings.filter(isFault[k]).length })).find((f) => f.count > n / 2) || null : null;
-  return { id: sessionId, n, enough, seen, early, both, tempo: tp, kind: top ? top.k : "ok", bad: top ? top.count : 0, ball: ballAnswer,
+  return { id: sessionId, n, enough, seen, early, both, tempo: tp, kind: top ? top.k : "ok", bad: top ? top.count : 0, balls: ballCounts(),
            avg: n ? Math.round(swings.reduce((t, s) => t + dev(s), 0) / n) : 0 };
 }
 // Cómo se dice cada cosa vista en la sesión.
@@ -1216,26 +1207,24 @@ function seenText(f, n, st) {
     const t = f.tempo, base = `Subes en ${secs(t.up)} s y bajas en ${secs(t.down)} s.`;
     return { name: t.rushed ? "Subes con prisa" : "Tu ritmo cambia de un swing a otro", line: base + (t.rushed ? " Los buenos jugadores tardan en subir unas tres veces lo que tardan en bajar." : " Unas veces subes rápido y otras despacio.") };
   }
-  const extra = f.k === "up" && st.both ? " Además te acercas a la bola: es la misma causa, te enderezas antes de pegar." : "";
+  const extra = f.k === "up" && st.both ? " Además te acercas a la bola: es la misma causa, te enderezas antes de pegar." : f.k === "close" && st.both ? " Además subes la cabeza: es la misma causa, te enderezas antes de pegar." : "";
   return { name: FAULTS[f.k].seen, line: `En ${f.count} de ${n} swings.` + extra };
 }
 function loadSessions() { try { return JSON.parse(localStorage.getItem("baffy.sessions") || "[]"); } catch { return []; } }
 
 function openSummary() {
   running = false;
-  // Al final de cada bloque con swings nuevos, primero la pregunta de la bola.
-  if (swings.length && swings.length > ballAskedAt) return askBall();
-  stopListening(); $("cam-ear").hidden = true; markWin = null;
+  earFor = null; stopListening(); $("cam-ear").hidden = true; markWin = null;
   renderSummary();
 }
 
-// Lo que sale bien: hasta dos frases, solo de medidas vistas en la vista grabada y que salen bien en más de la mitad de los swings.
+// Lo que sale bien: hasta dos frases, solo de medidas vistas en la vista grabada y que salen bien en casi todos los swings.
 // Se eligen las más alejadas de lo que hay que arreglar (si el fallo es de cabeza, se elogia cadera o ritmo).
 const ZONE = { up: "cabeza", down: "cabeza", sway: "cadera", hang: "cadera", close: "cadera", tall: "postura", crouch: "postura", tempo: "ritmo", turn: "giro", wing: "palo", flip: "palo" };
 function goodThings(st) {
   const n = swings.length; if (!n || !st.enough) return [];
   const front = swings.filter((s) => s.faceOn).length > n / 2;
-  const fine = (k) => swings.filter(isFault[k]).length < n / 2 && !st.seen.some((f) => f.k === k);
+  const fine = (k) => rare(swings.filter(isFault[k]).length, n) && !st.seen.some((f) => f.k === k);
   const leans = swings.filter((s) => !s.faceOn).map((s) => s.vals.tall), lean = Math.round(median(leans));
   const tp = st.tempo;
   const all = [
@@ -1287,31 +1276,34 @@ function sessionPics() {
 }
 
 function renderSummary() {
-  const n = swings.length, st = sessionStats(), straight = ballAnswer === "recta";
+  const n = swings.length, st = sessionStats();
   const fresh = !$("s-summary").classList.contains("active"); // al abrir el resumen se reproduce el vídeo; al tocar una opción, no
   const all = loadSessions().filter((s) => s.id !== sessionId);
   const prev = all[all.length - 1] || null;
-  if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, ball: st.ball, vista: swings.filter((s) => s.faceOn).length > n / 2 ? "de frente" : "desde atrás", seen: st.seen.map((f) => ({ k: f.k, count: f.count })), blocks: drillLog, good: goodCount(),
+  if (n) localStorage.setItem("baffy.sessions", JSON.stringify([...all, { id: st.id, n: st.n, kind: st.kind, bad: st.bad, avg: st.avg, balls: st.balls, vista: swings.filter((s) => s.faceOn).length > n / 2 ? "de frente" : "desde atrás", seen: st.seen.map((f) => ({ k: f.k, count: f.count })), blocks: drillLog, good: goodCount(),
     clubs: clubsToday().filter((g) => g.club).map((g) => ({ club: g.club, n: g.list.length, good: g.good.length })) }].slice(-20)));
   // El perfil (profile.js) lleva la cuenta de todas las sesiones: puntos, bolsa y estado de cada problema.
   window.BaffyProfile?.record({ id: st.id, n, counts: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, DATA_ONLY.has(k) || !st.enough ? 0 : swings.filter(isFault[k]).length])),
-    tempo: st.seen.some((f) => f.k === "tempo"), front: swings.filter((s) => s.faceOn).length, side: swings.filter((s) => !s.faceOn).length, ball: ballAnswer,
+    tempo: st.seen.some((f) => f.k === "tempo"), front: swings.filter((s) => s.faceOn).length, side: swings.filter((s) => !s.faceOn).length, balls: st.balls,
     before: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, swings.find((s) => s.stills[k])?.stills[k]]).filter((e) => e[1])),
     after: Object.fromEntries(Object.keys(FAULTS).map((k) => [k, [...swings].reverse().find((s) => s.after && s.after[k])?.after[k]]).filter((e) => e[1])),
     pics: sessionPics() });
 
-  $("sum-over").textContent = `Tu sesión · ${n} ${n === 1 ? "swing" : "swings"}` + (ballAnswer ? ` · ${BALL_TEXT[ballAnswer]}` : "");
+  $("sum-over").textContent = `Tu sesión · ${n} ${n === 1 ? "swing" : "swings"}`;
   const top = st.seen[0], F = top && FAULTS[top.k], good = goodThings(st);
   let title, lead;
   if (!n) { title = "Todavía no hay swings."; lead = ""; }
-  else if (straight) { title = "La bola sale recta. No cambies nada."; lead = top ? `He visto que ${seenText(top, n, st).name.toLowerCase()}, pero si la bola va recta, hoy no hace falta cambiarlo.` : "Sigue con el mismo swing."; }
   else if (!st.enough && st.early) { const E = FAULTS[st.early.k]; title = lr(E.title) + "."; lead = `${E.seen} en ${st.early.count} de ${n}. Haz ${MIN_SWINGS - n} más y te lo confirmo.`; }
   else if (!st.enough) { title = "Aún es pronto para decirte algo."; lead = `Con ${n} ${n === 1 ? "swing" : "swings"} no sé qué se repite. Haz al menos ${MIN_SWINGS} y te digo una sola cosa.`; }
   else if (top) { const T = seenText(top, n, st); title = lr(F.title) + "."; lead = top.k === "tempo" ? `${T.line} ${F.ball}` : `${F.seen} en ${top.count} de ${n} swings. ${F.ball}`; }
-  else { title = "Hoy no veo nada que se repita."; lead = `En los ${n} swings no hay nada que salga mal en la mayoría. ${swings.filter((s) => s.faceOn).length > n / 2 ? "La próxima vez grábate desde atrás y miro tu postura." : "La próxima vez grábate de frente y miro tu cadera."}`; }
+  else {
+    const some = REAL.map((k) => ({ k, count: swings.filter(isFault[k]).length })).sort((a, b) => b.count - a.count)[0];
+    title = "Hoy no veo nada que se repita.";
+    lead = (some && some.count ? `Lo que más ha salido: ${FAULTS[some.k].seen.toLowerCase()}, en ${some.count} de ${n}. ` : `En los ${n} swings no he visto ningún fallo. `) + `${swings.filter((s) => s.faceOn).length > n / 2 ? "La próxima vez grábate desde atrás y miro tu postura." : "La próxima vez grábate de frente y miro tu cadera."}`;
+  }
   $("sum-title").textContent = title; $("sum-lead").textContent = lead;
   $("sum-good").innerHTML = good.length ? `<p class="sum-section">Lo que haces bien</p>` + good.map((g) => `<p class="good">${g}</p>`).join("") : "";
-  renderGoods(); renderPalos();
+  renderBalls(st); renderGoods(); renderPalos();
 
   // El vídeo de arriba: se reproduce solo al abrir el resumen.
   const hero = heroSwing(st);
@@ -1319,7 +1311,7 @@ function renderSummary() {
   if (hero) $("b-sum-replay").onclick = () => playClip(hero, sumView);
 
   // Qué trabajar: hasta tres, la recomendada arriba. El jugador toca las que quiere trabajar.
-  const showSeen = st.seen.length && !straight;
+  const showSeen = st.seen.length;
   if (!chosen || !chosen.every((k) => st.seen.some((f) => f.k === k))) chosen = top ? [top.k] : [];
   $("sum-seen-h").style.display = showSeen ? "" : "none";
   const box = $("sum-seen"); box.innerHTML = "";
@@ -1327,7 +1319,7 @@ function renderSummary() {
     const X = FAULTS[f.k], b = document.createElement("button");
     b.className = "seen"; b.setAttribute("aria-pressed", String(chosen.includes(f.k)));
     const T = seenText(f, n, st);
-    const why = i === 0 ? (X.fits && X.fits === ballAnswer ? `Encaja con la ${BALL_TEXT[ballAnswer]}.` : "Empieza por aquí.") : "";
+    const why = i === 0 ? (f.k !== "tempo" && ballFit(f.k) ? `Encaja con la ${BALL_TEXT[X.fits]}.` : "Empieza por aquí.") : "";
     b.innerHTML = `<i class="tick" aria-hidden="true"></i><span><b>${T.name}</b><span>${f.k === "tempo" ? T.line.split(". ")[0] + "." : `En ${f.count} de ${n}.`} ${why}</span></span>`;
     b.onclick = () => { chosen = chosen.includes(f.k) ? chosen.filter((k) => k !== f.k) : [...chosen, f.k]; localStorage.setItem("baffy.focus", JSON.stringify(chosen)); renderSummary(); };
     box.appendChild(b);
@@ -1455,7 +1447,7 @@ const drillOk = (k, s) => (k === "tempo" ? s.vals.upMs >= TEMPO_MIN * s.vals.dow
 const viewFits = (k, s) => !VIEW_NEED[k] || (VIEW_NEED[k] === "front") === !!s.faceOn;
 
 function practiceList() {
-  if (!swings.length || ballAnswer === "recta") return [];
+  if (!swings.length) return [];
   const st = sessionStats();
   return st.seen.filter((f) => (chosen || []).includes(f.k)).map((f) => f.k);
 }
@@ -1507,15 +1499,16 @@ function endBlock() {
   running = false; drill.ended = true; cp = null;
   if (!drill.done) { drill = null; drillHead(); return renderSummary(); }
   if (drill.ex === "check") return exerciseResult(); // en el checkpoint no se golpea la bola
-  askBall();
+  earFor = null; stopListening(); $("cam-ear").hidden = true; markWin = null;
+  drillResult();
 }
 const drillView = { scr: $("s-drill-result"), canvas: $("dr-canvas"), cap: $("dr-cap"), again: $("b-dr-replay"), reveal: false };
 function drillResult() {
   if (drill.ex) return exerciseResult();
   const d = drill, X = FAULTS[d.k];
-  drillLog.push({ k: d.k, n: d.done, ok: d.ok, before: d.before, ball: ballAnswer });
+  drillLog.push({ k: d.k, n: d.done, ok: d.ok, before: d.before });
   saveBlocks();
-  $("dr-over").textContent = `Bloque · ${lr(X.title)}` + (ballAnswer ? ` · ${BALL_TEXT[ballAnswer]}` : "");
+  $("dr-over").textContent = `Bloque · ${lr(X.title)}`;
   $("dr-title").textContent = `${d.ok} de ${d.done} ${DRILL_OK[d.k]}.`;
   const was = d.before.n ? d.before.ok / d.before.n : null, now = d.ok / d.done;
   $("dr-lead").textContent = was === null ? "Es la primera vez que lo mido." :
@@ -1662,10 +1655,10 @@ function showRep(rep, label) {
 }
 function exerciseResult() {
   const d = drill, E = EXERCISES[d.k];
-  const log = { k: d.k, n: d.done, ok: d.ok, before: d.before, ball: d.k === "pausa" ? ballAnswer : null, ex: true, shaft: shaftSummary(d) };
+  const log = { k: d.k, n: d.done, ok: d.ok, before: d.before, ex: true, shaft: shaftSummary(d) };
   if (!d.log) { d.log = log; drillLog.push(log); } else Object.assign(d.log, log); // al marcar el palo se actualiza el mismo
   saveBlocks();
-  $("dr-over").textContent = `Ejercicio · ${E.title}` + (d.k === "pausa" && ballAnswer ? ` · ${BALL_TEXT[ballAnswer]}` : "");
+  $("dr-over").textContent = `Ejercicio · ${E.title}`;
   $("dr-title").textContent = `${d.ok} de ${d.done} ${DRILL_OK[d.k]}.`;
   $("dr-lead").textContent = [shaftSummary(d), d.reps.some((r) => r.mark) ? "En alguna no he visto bien el palo: márcalo tú con el dedo." : ""].filter(Boolean).join(" ");
   $("dr-dots").innerHTML = d.reps.map((r) => `<i class="${r.ok ? "ok" : ""}"></i>`).join("");
@@ -1804,7 +1797,7 @@ function openSheet() {
     const avg = Math.round(hit.reduce((t, s) => t + s.vals[f.k], 0) / hit.length);
     return `<div class="sheet-item">${worst.stills[f.k] ? `<img alt="" src="${worst.stills[f.k]}">` : ""}<div><b>${X.seen}</b><i>${X.tech}</i><span>En ${f.count} de ${n} swings. ${unit[f.k](avg)}.${f.k === "up" && st.both ? " También se acerca a la bola (early extension)." : ""}</span><span>Imagen: swing ${worst.n}.</span></div></div>`;
   }).join("");
-  const balls = ballLog.length ? ballLog.map((b, i) => `<li>Bloque ${i + 1} (${b.to - b.from} swings): ${b.k ? BALL_TEXT[b.k] : "sin bola"}.</li>`).join("") : "<li>Sin respuesta.</li>";
+  const bc = st.balls, balls = Object.keys(bc).sort((a, b) => bc[b] - bc[a]).map((k) => `<li><b>${BALL_SAY[k]}</b> <span>${bc[k]}</span></li>`).join("") || "<li>No ha dicho hacia dónde fueron.</li>";
   const drills = drillLog.length ? drillLog.map((b) => b.ex ? `<li><b>${DX(b.k).title}.</b> ${b.n} repeticiones, ${b.ok} bien.${b.shaft ? " " + b.shaft : ""}</li>`
       : `<li><b>${lr(FAULTS[b.k].title)}.</b> ${b.n} bolas, ${b.ok} bien (antes del bloque, ${b.before.ok} de ${b.before.n}). ${lr(FAULTS[b.k].drill)}</li>`).join("")
     : st.seen.filter((f) => (chosen || []).includes(f.k)).map((f) => `<li><b>${lr(FAULTS[f.k].title)}.</b> ${lr(FAULTS[f.k].drill)}</li>`).join("");
@@ -1812,7 +1805,7 @@ function openSheet() {
     <div class="sum-head"><p class="over">Hoja para la clase</p><h1>Sesión del ${date}</h1>
     <p class="lead">${n} ${n === 1 ? "swing" : "swings"} · vista ${front ? "de frente" : "de lado"}</p></div>
     <p class="sum-section">Qué vio Baffy</p>
-    ${goodItem}${seen || `<div class="sum-card"><p class="sum-note" style="margin:0">${st.enough ? "Nada que se repita en más de la mitad de los swings." : `Con menos de ${MIN_SWINGS} swings Baffy no afirma nada.`}</p></div>`}
+    ${goodItem}${seen || `<div class="sum-card"><p class="sum-note" style="margin:0">${st.enough ? "Nada que se repita." : `Con menos de ${MIN_SWINGS} swings Baffy no afirma nada.`}</p></div>`}
     <p class="sheet-small">Baffy mide la altura de la cabeza y el ritmo; de frente, la cadera a los lados y el giro de hombros; desde atrás, la postura al colocarse y si la cadera se acerca a la bola. Las medidas son aproximadas.</p>
     <p class="sum-section">Cómo salió la bola</p><ul class="sheet-list">${balls}${goodCount() ? `<li>Swings buenos (los marca el jugador): ${goodCount()} de ${n}${clubsToday().length > 1 ? " · " + clubsToday().filter((g) => g.good.length).map((g) => `${g.club ? clubName(g.club) : "sin palo"} ${g.good.length} de ${g.list.length}`).join(", ") : ""}.</li>` : ""}${clubsToday().filter((g) => g.club && paloMeters(sessionId, g.club)).map((g) => `<li>${clubName(g.club)}: media de hoy ${toUnit(paloMeters(sessionId, g.club))} ${unitLabel()}.</li>`).join("")}</ul>
     <p class="sum-section">Qué se practicó</p><ul class="sheet-list">${drills || "<li>Ningún ejercicio elegido.</li>"}</ul>
@@ -1894,7 +1887,7 @@ window.BAFFY = {
   last() {
     if (!swings.length) return null;
     const st = sessionStats(), t = st.tempo, cnt = (k) => swings.filter(isFault[k]).length;
-    return { swings: st.n, suficientes: st.enough, bola: st.ball, vistos: st.seen.map((f) => ({ fallo: FAULTS[f.k].seen, veces: f.count })),
+    return { swings: st.n, suficientes: st.enough, bolas_que_ha_dicho_por_voz: st.balls, bola_y_fallo_en_el_mismo_swing: st.seen.filter((f) => f.k !== "tempo" && ballFit(f.k)).map((f) => { const x = ballFit(f.k); return `${FAULTS[f.k].seen} en ${x.hit} de las ${x.of} ${FIT_END[x.to]}`; }), vistos: st.seen.map((f) => ({ fallo: FAULTS[f.k].seen, veces: f.count })),
              veces_por_medida: Object.fromEntries(Object.keys(isFault).map((k) => [(FAULTS[k] ? FAULTS[k].seen : k) + (DATA_ONLY.has(k) ? " (estimación, no es un fallo confirmado)" : ""), cnt(k)])),
              ritmo: t ? { subida_s: +(t.up / 1000).toFixed(2), bajada_s: +(t.down / 1000).toFixed(2), relacion: +t.ratio.toFixed(1) } : null,
              cabeza_fuera_de_su_altura_cm: st.avg,

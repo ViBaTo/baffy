@@ -351,12 +351,12 @@
     "El que más te mueves": "The one where you move most",
 
     // ---------- la bola ----------
-    "Antes del resumen": "Before the summary",
-    "¿Cómo han salido la mayoría?": "How did most of them fly?",
-    "He practicado sin bola": "I practiced without a ball",
+    "Tus bolas": "Your shots", "Me has dicho hacia dónde fue la bola en {n} de {n}.": "You told me where the ball went on {0} of {1}.",
+    "{} en {n} de las {n} que salieron por el suelo.": "{0} on {1} of the {2} that ran along the ground.",
+    "{} en {n} de las {n} que salieron a la derecha.": "{0} on {1} of the {2} that went right.",
+    "No ha dicho hacia dónde fueron.": "No shot directions given.",
     "Recta": "Straight", "A la derecha": "Right", "A la izquierda": "Left", "Por el suelo": "Along the ground", "Al cielo": "Sky-high",
     "bola recta": "straight ball", "bola a la derecha": "ball going right", "bola a la izquierda": "ball going left", "bola por el suelo": "ball along the ground", "bola al cielo": "ball ballooning",
-    "sin bola": "no ball",
 
     // ---------- el resumen ----------
     "Tu sesión": "Your session",
@@ -370,9 +370,6 @@
     "Todo el análisis": "Full analysis",
     "Todos los swings": "All swings",
     "Todavía no hay swings.": "No swings yet.",
-    "La bola sale recta. No cambies nada.": "The ball is flying straight. Don't change a thing.",
-    "He visto que {}, pero si la bola va recta, hoy no hace falta cambiarlo.": "I noticed {0}, but if the ball is going straight, there's no need to change it today.",
-    "Sigue con el mismo swing.": "Keep the same swing.",
     "{} en {n} de {n}. Haz {n} más y te lo confirmo.": "{0} in {1} of {2}. Hit {3} more and I'll confirm it.",
     "Aún es pronto para decirte algo.": "It's too early to tell you anything.",
     "Con {n} {} no sé qué se repite. Haz al menos {n} y te digo una sola cosa.": "With {0} {1} I can't tell what's repeating. Hit at least {2} and I'll give you one thing to work on.",
@@ -380,7 +377,8 @@
     "Hoy no veo nada que se repita.": "Nothing is repeating today.",
     "La próxima vez grábate desde atrás y miro tu postura.": "Next time, film from behind and I'll check your posture.",
     "La próxima vez grábate de frente y miro tu cadera.": "Next time, film face-on and I'll check your hips.",
-    "En los {n} swings no hay nada que salga mal en la mayoría.": "Across your {0} swings, nothing goes wrong in most of them.",
+    "En los {n} swings no he visto ningún fallo.": "I saw no faults in your {0} swings.",
+    "Lo que más ha salido: {}, en {n} de {n}.": "What came up most: {0}, in {1} of {2}.",
     "Lo que haces bien": "What you do well",
     "Encaja con la {}.": "It matches the {0}.",
     "Encaja con la bola recta.": "It matches your straight ball.",
@@ -399,6 +397,7 @@
     "Los buenos jugadores tardan en subir unas tres veces lo que tardan en bajar.": "Good players take about three times as long going back as coming down.",
     "Unas veces subes rápido y otras despacio.": "Sometimes you go back fast, sometimes slowly.",
     "Además te acercas a la bola: es la misma causa, te enderezas antes de pegar.": "You also move toward the ball: same cause, you straighten up before impact.",
+    "Además subes la cabeza: es la misma causa, te enderezas antes de pegar.": "Your head also comes up: same cause, you straighten up before impact.",
     "Tu ritmo es constante: subes en {} s y bajas en {} s.": "Your tempo is steady: {0} s back, {1} s down.",
     "Mantienes la altura mientras subes el palo.": "You keep your height on the backswing.",
     "No te levantas antes del golpe.": "You don't stand up before impact.",
@@ -593,11 +592,9 @@
     "En {n} de {n} swings. {}.": "In {0} of {1} swings. {2}.",
     "En {n} de {n} swings. {}. {}": "In {0} of {1} swings. {2}. {3}",
     "Imagen: swing {n}.": "Image: swing {0}.",
-    "Bloque {n} ({n} swings): {}.": "Block {0} ({1} swings): {2}.",
-    "Sin respuesta.": "No answer.",
     "{} bolas, {n} bien (antes del bloque, {n} de {n}).": "{0} balls, {1} good (before the block, {2} of {3}).",
     "{n} bolas, {n} bien (antes del bloque, {n} de {n}). {}": "{0} balls, {1} good (before the block, {2} of {3}). {4}",
-    "Nada que se repita en más de la mitad de los swings.": "Nothing repeats in more than half the swings.",
+    "Nada que se repita.": "Nothing repeats.",
     "Con menos de {n} swings Baffy no afirma nada.": "With fewer than {0} swings Baffy doesn't conclude anything.",
     "Ningún ejercicio elegido.": "No drill chosen.",
     "Primera sesión guardada.": "First session saved.",
@@ -969,7 +966,6 @@
       const low = s.toLowerCase(), t = tr(low.charAt(0).toUpperCase() + low.slice(1), d + 1, noSwap);
       if (t != null) return t.toUpperCase();
     }
-    if (!noSwap && /derech|izquierd/.test(s)) { const t = tr(swapES(s), d + 1, true); if (t != null) return swapEN(t); }
     // Por partes: " · " y luego frases.
     for (const split of [/ · /, /(?<=[.!?»])\s+(?=[A-ZÁÉÍÓÚÑ¿¡«])/]) {
       const parts = s.split(split);
@@ -977,6 +973,8 @@
       const out = parts.map((p) => tr(p, d + 1, noSwap));
       if (out.some((x) => x != null)) return parts.map((p, i) => (out[i] != null ? out[i] : p)).join(split.source === " · " ? " · " : " ");
     }
+    // Después de partir en frases: si no, a una frase de diestro ya traducida se le cambiaba el lado.
+    if (!noSwap && /derech|izquierd/.test(s)) { const t = tr(swapES(s), d + 1, true); if (t != null) return swapEN(t); }
     return null;
   }
   const tx = (s) => { if (typeof s !== "string") return s; const t = tr(s); if (t == null) return s; const lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0]; return lead + t + trail; };
