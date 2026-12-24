@@ -226,7 +226,7 @@
     "Cargando el análisis, unos segundos": "Loading the analysis, just a few seconds",
     "Algo ha fallado": "Something went wrong",
     "No se ha podido cargar el análisis. Revisa la conexión y vuelve a intentarlo.": "The analysis couldn't load. Check your connection and try again.",
-    "girada": "rotated", "APAISADA": "LANDSCAPE", "cámara": "camera", "lente gran angular": "wide-angle lens", "la imagen llega en espejo": "the image is mirrored",
+    "girada": "rotated", "bajada para ir más rápido": "lowered to run faster", "recibo {}": "receiving {0}", "vídeo nítido": "sharp video", "vídeo normal": "standard video", "probando el vídeo": "testing video", "APAISADA": "LANDSCAPE", "cámara": "camera", "lente gran angular": "wide-angle lens", "la imagen llega en espejo": "the image is mirrored",
     "zoom {} (de {} a {})": "zoom {0} ({1} to {2})",
     "Colócate": "Get set",
     "Compruebo que te veo bien": "Checking I can see you",

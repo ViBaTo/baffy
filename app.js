@@ -3,6 +3,7 @@
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
 import { findShaft, shaftAngle } from "./club.js?v=1";
 import { CLUBS, clubName, parseSaid, canListen, listen, stopListening, say, unlockVoice, keepPalos, setPaloMeters, paloMeters, toUnit, fromUnit, unitLabel } from "./shots.js?v=2";
+import { hdReady, hdStart, hdPush, hdTake, hdTrim, hdReader, hdOff, hdState } from "./hd.js?v=1";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -107,7 +108,7 @@ function handsApart(lm) {
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 // Hombro, codo y muñeca de cada brazo (izquierdo del modelo y derecho), con lo seguro que está el modelo de cada punto.
 const armPts = (lm) => [L_SH, L_EL, L_WR, R_SH, R_EL, R_WR].map((i) => ({ x: lm[i].x, y: lm[i].y, v: lm[i].visibility ?? 1 }));
-// Ancho de las imágenes guardadas de cada swing. Más ancho = repetición más nítida, pero más memoria.
+// Ancho de las imágenes sueltas de cada swing (fotos con la línea y repetición de reserva). La repetición nítida va aparte, en hd.js.
 const GW = 480;
 function grab(w = GW) {
   const h = Math.round((video.videoHeight / video.videoWidth) * w) || 640;
@@ -156,6 +157,7 @@ $("b-camera").onclick = async () => {
   if (camMode === "rear") setMode("seguida"); // sin pantalla a la vista, los resultados se miran al final
   video.srcObject = stream;
   await video.play().catch(() => {});
+  slowSince = 0; tuned = false;
   show("s-cam");
   setCam("busy", "wait", "Preparando", "Cargando el análisis, unos segundos");
   try { await initModel(); }
@@ -169,7 +171,8 @@ $("b-camera").onclick = async () => {
 // si no, la trasera normal con el zoom mínimo (en los iPhone de varias lentes, el mínimo es el gran angular).
 async function openCamera() {
   // 60 imágenes por segundo si la cámara las da: en el golpe las manos avanzan unos 13 cm entre dos imágenes a 30 por segundo.
-  const base = { width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 60 } };
+  // 1080×1920 para que la repetición se vea nítida; si con eso el análisis va lento, tuneCam() baja a 720×1280.
+  const base = { width: { ideal: 1080 }, height: { ideal: 1920 }, frameRate: { ideal: 60 } };
   const md = navigator.mediaDevices;
   let s = await md.getUserMedia({ audio: false, video: { ...base, facingMode: camMode === "rear" ? "environment" : "user" } });
   let lens = "";
@@ -188,7 +191,7 @@ async function openCamera() {
   // la entregan apaisada y se pierde altura: se prueban otras peticiones hasta que salga vertical.
   let turned = "";
   if (window.innerHeight > window.innerWidth) {
-    const tries = [{ width: { ideal: 1280 }, height: { ideal: 720 } }, { aspectRatio: { ideal: 9 / 16 } }, { width: { ideal: 1080 }, height: { ideal: 1920 } }, { width: { ideal: 1920 }, height: { ideal: 1080 } }];
+    const tries = [{ width: { ideal: 1920 }, height: { ideal: 1080 } }, { width: { ideal: 1280 }, height: { ideal: 720 } }, { aspectRatio: { ideal: 9 / 16 } }, { width: { ideal: 720 }, height: { ideal: 1280 } }];
     for (const t of tries) {
       const st0 = track.getSettings();
       if (!st0.width || st0.height > st0.width) break;
@@ -206,6 +209,27 @@ async function openCamera() {
   const st = track.getSettings();
   camInfo = `${track.label || "cámara"} · ${st.width}×${st.height}${st.frameRate ? ` · ${Math.round(st.frameRate)} img/s` : ""}${turned}${zoom}${lens ? " · lente gran angular" : ""}`;
   return s;
+}
+// Lo primero es medir bien: si con la imagen grande el móvil analiza menos de 24 imágenes por segundo durante tres segundos,
+// se baja la cámara a 720×1280. Una vez por sesión y nunca con un swing a medias.
+let slowSince = 0, tuned = false;
+// Guardar el vídeo nítido no puede frenar la medida: si en dos swings seguidos el móvil analiza menos de 22 imágenes por segundo
+// cuando en reposo pasa de 28, se deja de guardar y sigue la repetición de siempre.
+let idleFps = 0, slowSwings = 0;
+function watchHd(list) {
+  if (list.length < 8 || hdState() !== "vídeo nítido") return;
+  const gaps = list.slice(1).map((f, i) => f.ts - list[i].ts).sort((a, b) => a - b);
+  slowSwings = idleFps >= 28 && 1000 / gaps[gaps.length >> 1] < 22 ? slowSwings + 1 : 0;
+  if (slowSwings >= 2) hdOff();
+}
+function tuneCam(ts) {
+  if (tuned || !fpsAvg || Math.min(video.videoWidth, video.videoHeight) <= 720) return;
+  if (fpsAvg >= 24) { slowSince = 0; return; }
+  if (!slowSince) slowSince = ts;
+  if (ts - slowSince < 3000) return;
+  tuned = true;
+  const wide = video.videoWidth > video.videoHeight, track = stream.getVideoTracks()[0];
+  track?.applyConstraints({ width: { ideal: wide ? 1280 : 720 }, height: { ideal: wide ? 720 : 1280 }, frameRate: { ideal: 60 } }).then(() => { camInfo += " · bajada para ir más rápido"; }, () => {});
 }
 document.querySelectorAll("#cam-choice button").forEach((b) => (b.onclick = () => setCamMode(b.dataset.cam)));
 function setCamMode(m) {
@@ -458,7 +482,7 @@ $("b-points").onclick = () => {
   $("s-cam").classList.toggle("points", showPoints);
   $("b-points").setAttribute("aria-pressed", String(showPoints));
   $("b-points").textContent = showPoints ? "Ocultar puntos" : "Ver puntos";
-  $("cam-info").textContent = showPoints ? camInfo + (fpsAvg ? ` · analizo ${Math.round(fpsAvg)} img/s` : "") : "";
+  paintCamInfo();
 };
 
 function stopAll() {
@@ -510,11 +534,18 @@ function loop() {
       if (!onCam) { /* solo el gesto */ }
       else if (phase === "checks") checks(lm, ts);
       else track(lm, ts);
+      if (onCam && !addr && !inSwing) { tuneCam(ts); hdReady(video); idleFps = fpsAvg; }
+      if (onCam && showPoints && ts - infoAt > 500) paintCamInfo();
     }
   }
   if (running) requestAnimationFrame(loop); else looping = false;
 }
 
+let infoAt = 0;
+function paintCamInfo() {
+  infoAt = performance.now();
+  $("cam-info").textContent = showPoints ? camInfo + (video.videoWidth ? ` · recibo ${video.videoWidth}×${video.videoHeight}` : "") + (fpsAvg ? ` · analizo ${Math.round(fpsAvg)} img/s` : "") + (stream ? ` · ${hdState()}` : "") : "";
+}
 function drawPoints(lm) {
   overlay.width = video.videoWidth || 360; overlay.height = video.videoHeight || 640;
   octx.clearRect(0, 0, overlay.width, overlay.height);
@@ -621,6 +652,7 @@ function track(lm, ts) {
       if (still && snd === "ritmo" && !drill && ts - stillSince > 600 && ts > cueAt + 2200) playCue(ts, (Math.abs(lm[L_SH].x - lm[R_SH].x) * ((video.videoWidth || 9) / (video.videoHeight || 16))) / torso > FACE_ON);
       if (still) {
         const n = addrBuf.length, fresh = !addr || ts - addr.imgTs > 400;
+        if (fresh) hdStart(video, ts);
         addr = {
           headY: addrBuf.reduce((s, f) => s + f.headY, 0) / n,
           restX: addrBuf.reduce((s, f) => s + f.handsX, 0) / n, restY: addrBuf.reduce((s, f) => s + f.handsY, 0) / n,
@@ -635,7 +667,7 @@ function track(lm, ts) {
       setCam("ok", "wait", "Swing", "");
     } else {
       // Las manos ya se mueven pero aún no es swing: guardamos estas imágenes para enseñar la subida desde el principio.
-      if (addr && ts - addr.ts < 3000) { pre.push({ ts, head, img: grab(GW) }); if (pre.length > 12) pre.shift(); }
+      if (addr && ts - addr.ts < 3000) { hdPush(video, ts); pre.push({ ts, head, img: grab(GW) }); if (pre.length > 12) pre.shift(); }
       return;
     }
     if (!inSwing) return;
@@ -643,7 +675,7 @@ function track(lm, ts) {
 
   // Dentro del swing: guardamos cada imagen con sus medidas.
   const f = { ts, head, handsY: hands ? hands.y : null, handsX: hands ? hands.x : null, hipX: hip.x, hipY: hip.y, torso, shL: { x: lm[L_SH].x, y: lm[L_SH].y }, shR: { x: lm[R_SH].x, y: lm[R_SH].y }, arm: armPts(lm), img: frames.length < 50 ? grab(GW) : null };
-  frames.push(f);
+  frames.push(f); hdPush(video, ts);
   if (hands) maxApart = Math.max(maxApart, handsApart(lm));
 
   if (snd === "cabeza" && !drill) headTone(!frozenAt && head ? ((addr.headY - head.y) / addr.bodyH) * heightCm * 0.9 : 0);
@@ -875,6 +907,13 @@ function saveSwing(topF, impF, apexF) {
     frames: seq.map((f) => ({ src: f.img.toDataURL("image/jpeg", 0.82), ts: f.ts })),
     axis: m.axis, line: m.line, off: m.off, end: m.end, cm: m.cm, a: m.a, b: m.b, label: LABEL[kind](m), gap: kind !== "ok",
   } : null;
+  watchHd(frames);
+  // La misma repetición en vídeo nítido, con todas las imágenes hasta ese momento. Tarda un instante; mientras, clip.hdWait.
+  if (clip) {
+    const times = target.ts > addr.imgTs ? [...pre, ...frames].filter((f) => f.ts > addr.imgTs && f.ts <= target.ts).map((f) => f.ts) : [];
+    const wait = hdTake(m.axis === "lean" ? [] : times).catch(() => null).then((hd) => { if (hd) clip.hd = hd; delete clip.hdWait; hdTrim(swings); });
+    Object.defineProperty(clip, "hdWait", { value: wait, configurable: true, enumerable: false }); // una promesa no se puede guardar con la sesión
+  }
 
   // Tu mejor swing: se guarda parado arriba y en el golpe, con cada línea, para ponerlo al lado de los siguientes.
   swingCount++;
@@ -1045,9 +1084,20 @@ async function playClip(sw, o = { scr: $("s-result"), canvas: $("r-canvas"), cap
   if (o.reveal) scr.classList.remove("reveal");
   o.again.hidden = true; cap("");
   if (!cl) { if (o.reveal) scr.classList.add("reveal"); return; }
+  if (cl.hdWait) await cl.hdWait;
+  if (!alive()) return;
   const load = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
-  const [first, ...imgs] = await Promise.all([cl.addrSrc, ...cl.frames.map((f) => f.src)].map(load));
-  if (!alive() || !first) { if (alive() && o.reveal) scr.classList.add("reveal"); return; }
+  // Con vídeo nítido se lee imagen a imagen; si no lo hay o falla, las imágenes de siempre.
+  const loadSmall = () => Promise.all([cl.addrSrc, ...cl.frames.map((f) => f.src)].map(load));
+  const hold = document.createElement("canvas"); // la última imagen, para volver a pintar encima
+  const keep = (f) => { hold.width = f.displayWidth; hold.height = f.displayHeight; hold.getContext("2d").drawImage(f, 0, 0); f.close(); return hold; };
+  let rd = null, first = null, imgs = [];
+  if (cl.hd && typeof VideoDecoder !== "undefined") {
+    try { rd = hdReader(cl.hd); const f = await rd.next(); if (f) first = keep(f); } catch {}
+    if (!first && rd) { rd.close(); rd = null; }
+  }
+  if (!first) [first, ...imgs] = await loadSmall();
+  if (!alive() || !first) { rd?.close(); if (alive() && o.reveal) scr.classList.add("reveal"); return; }
   const W = (c.width = first.width), H = (c.height = first.height);
   const bg = c.parentElement.querySelector(".replay-bg"); if (bg && bg.src !== cl.addrSrc) bg.src = cl.addrSrc; // el mismo fondo, desenfocado, en vez de franjas negras
   // El vídeo llena el hueco: si es apaisado se recorta a los lados, centrado en ti; si es vertical se ve entero.
@@ -1057,23 +1107,34 @@ async function playClip(sw, o = { scr: $("s-result"), canvas: $("r-canvas"), cap
   c.style.width = dw + "px"; c.style.height = dh + "px"; c.style.top = (box.height - dh) / 2 + "px";
   c.style.left = (dw > box.width ? Math.min(0, Math.max(box.width - dw, box.width / 2 - cx * dw)) : (box.width - dw) / 2) + "px";
   const draw = (img, a, gap) => { if (img) x.drawImage(img, 0, 0, W, H); if (a > 0) paint(x, W, H, cl, a, gap); };
-  // 1. Colocación: aparece la línea.
-  draw(first, 0); await wait(350); if (!alive()) return;
-  cap("Aquí empiezas");
-  for (let i = 1; i <= 12; i++) { draw(first, i / 12); await wait(40); if (!alive()) return; }
-  await wait(1100); if (!alive()) return;
-  // 2. El vídeo avanza despacio; la línea no se mueve.
-  cap("");
-  const fr = cl.frames, span = Math.max(1, fr[fr.length - 1].ts - fr[0].ts), dur = Math.min(5000, Math.max(2500, span * 2.5));
-  for (let i = 0; i < imgs.length; i++) {
-    draw(imgs[i], 1);
-    await wait(i + 1 < fr.length ? Math.max(30, ((fr[i + 1].ts - fr[i].ts) / span) * dur) : 0);
-    if (!alive()) return;
-  }
-  // 3. Se para: la marca señala el hueco.
-  await wait(350); if (!alive()) return;
-  draw(imgs[imgs.length - 1], 1, cl.gap); cap(cl.label);
-  await wait(1500); if (!alive()) return;
+  try {
+    // 1. Colocación: aparece la línea.
+    draw(first, 0); await wait(350); if (!alive()) return;
+    cap("Aquí empiezas");
+    for (let i = 1; i <= 12; i++) { draw(first, i / 12); await wait(40); if (!alive()) return; }
+    await wait(1100); if (!alive()) return;
+    // 2. El vídeo avanza despacio; la línea no se mueve.
+    cap("");
+    const times = rd ? cl.hd.show.map((t) => t / 1000) : cl.frames.map((f) => f.ts);
+    const span = Math.max(1, times[times.length - 1] - times[0]), dur = Math.min(5000, Math.max(2500, span * 2.5));
+    let last = first, due = performance.now();
+    for (let i = 0; i < times.length; i++) {
+      if (rd) {
+        const f = await rd.next();
+        if (!alive()) { f?.close(); return; }
+        if (f) last = keep(f);
+        else { rd.close(); rd = null; const all = await loadSmall(); if (!alive()) return; last = all[all.length - 1] || last; draw(last, 1); break; } // se ha cortado: se enseña el final
+      } else last = imgs[i] || last;
+      draw(last, 1);
+      due = Math.max(due, performance.now() - 60) + (i + 1 < times.length ? Math.max(rd ? 0 : 30, ((times[i + 1] - times[i]) / span) * dur) : 0);
+      await wait(Math.max(0, due - performance.now()));
+      if (!alive()) return;
+    }
+    // 3. Se para: la marca señala el hueco.
+    await wait(350); if (!alive()) return;
+    draw(last, 1, cl.gap); cap(cl.label);
+    await wait(1500); if (!alive()) return;
+  } finally { rd?.close(); }
   // 4. La frase, y al lado tu mejor swing parado en el mismo momento.
   done();
 }
