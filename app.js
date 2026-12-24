@@ -302,6 +302,7 @@ function heard(text) {
     if (sw && p.ball) { sw.shot = p.ball; out.push(BALL_SAY[p.ball]); }
     if (sw && p.dist) { sw.dist = fromUnit(p.dist); out.push(`${p.dist} ${tr(unitLabel() === "yd" ? "yardas" : "metros")}`); }
   }
+  if (sw && out.length) keepSwings();
   // Lo que ha oído, en grande: así se ve si la voz funciona en este móvil.
   if ($("s-cam").classList.contains("active")) $("cam-sub").textContent = `Te he oído: «${text.trim()}»`;
   if (sw && $("s-result").classList.contains("active") && shownSw === sw) paintGood(sw);
@@ -414,7 +415,7 @@ function watchMark(lm, ts) {
 }
 function markGood(sw, on, quiet) {
   if (!swings.includes(sw) || sw.good === on) return;
-  sw.good = on; keepMolde(sw, on);
+  sw.good = on; keepMolde(sw, on); keepSwings();
   if (on) [784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 110), i * 120)); else tone(262, 380);
   if (!quiet && talks()) speak(on ? "Buena, guardada." : "Quitada.");
   if ($("s-cam").classList.contains("active") && phase !== "checks") {
@@ -895,7 +896,7 @@ function saveSwing(topF, impF, apexF) {
   // En el ejercicio de la pausa hace falta la imagen de arriba del todo, con las manos y los antebrazos, para buscar el palo.
   const exTop = drill && drill.ex === "pausa" && ap.img ? { img: ap.img, hands: { x: ap.handsX, y: ap.handsY }, torso: ap.torso, arm: ap.arm } : null;
   const sw = {
-    n: swingCount, id, kind, title, text, ball, short, hint, riseTop, riseImp, clip, flags, vals, stills, after, faceOn, vs, isBest, score, exTop,
+    n: swingCount, id, t: Date.now(), block: drill ? drill.k : null, kind, title, text, ball, short, hint, riseTop, riseImp, clip, flags, vals, stills, after, faceOn, vs, isBest, score, exTop,
     club, good: false, shot: null, dist: 0, ref, vsKey, mine,
     imgs: [mark(addr.img, addr.head, addr.head), mark(topF.img, addr.head, topF.head), mark(impF.img, addr.head, impF.head)],
   };
@@ -903,11 +904,21 @@ function saveSwing(topF, impF, apexF) {
   inSwing = false; addr = null; addrBuf = []; frames = []; pre = []; top = null; low = null;
 
   // Diez segundos para marcarlo como bueno (con la mano o diciendo «buena»).
-  if (drill) { drillSwing(sw); if (swings.includes(sw)) { openMark(sw); hearShot(sw); } return; }
-  openMark(sw);
+  if (drill) { drillSwing(sw); if (swings.includes(sw)) { keepSwings(); openMark(sw); hearShot(sw); } return; }
+  keepSwings(); openMark(sw);
   if (mode === "uno") { tone(784, 160); showDetail(sw); }
   else { tone(988, 110); setTimeout(() => tone(1319, 140), 120); setCam("ok", "check", "Listo.<br>Haz tu swing", sw.n <= 2 && !goodCount() ? `Swing ${sw.n} guardado. Si ha sido buena, levanta una mano.` : `Swing ${sw.n} guardado` + ((vsMolde(sw) || [0]).length ? "" : " · como tus buenos")); }
   hearShot(sw);
+}
+// Las medidas de cada swing, con su palo y lo dicho por voz, se guardan en cuanto pasa y al cambiar algo: si se cierra la app sin ver
+// el resumen no se pierden. "medidas" es vals entero: una medida nueva que se añada ahí se guarda sola, sin tocar nada más.
+function keepSwings(up = false) {
+  if (!swings.length) return;
+  window.BaffyProfile?.keepSwings?.(sessionId, {
+    v: 1, camara: camMode, mano: hand, altura_cm: +localStorage.getItem("baffy.height") || null, img_s: Math.round(fpsAvg) || null,
+    swings: swings.map((s) => ({ n: s.n, t: s.t, vista: s.faceOn ? "frente" : "atras", palo: s.club || null, bola: s.shot || null, metros: s.dist || null, buena: !!s.good, bloque: s.block || null,
+      fallos: Object.keys(s.flags).filter((k) => s.flags[k]), cabeza_arriba_cm: s.riseTop, cabeza_golpe_cm: s.riseImp, medidas: s.vals })),
+  }, up);
 }
 function loadBest() { try { return JSON.parse(localStorage.getItem("baffy.best2") || "{}"); } catch { return {}; } }
 
@@ -1215,6 +1226,7 @@ function loadSessions() { try { return JSON.parse(localStorage.getItem("baffy.se
 function openSummary() {
   running = false;
   earFor = null; stopListening(); $("cam-ear").hidden = true; markWin = null;
+  keepSwings(true);
   renderSummary();
 }
 
@@ -1497,6 +1509,7 @@ function drillSwing(sw) {
 function endBlock() {
   if (!drill) return;
   running = false; drill.ended = true; cp = null;
+  keepSwings(true);
   if (!drill.done) { drill = null; drillHead(); return renderSummary(); }
   if (drill.ex === "check") return exerciseResult(); // en el checkpoint no se golpea la bola
   earFor = null; stopListening(); $("cam-ear").hidden = true; markWin = null;
