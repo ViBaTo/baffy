@@ -828,6 +828,27 @@ async function evoUpload() {
   } catch {}
   evoBusy = false;
 }
+// ---------- las medidas de cada swing ----------
+// app.js las manda tras cada swing. Se guardan en este móvil (IndexedDB, clave swings:SESION) y se suben al terminar y al abrir la app.
+//   baffy.swingsPend {sesión: versión} las que tienen algo sin subir
+async function keepSwings(id, data, up) {
+  const rev = Date.now() + Math.random();
+  write("baffy.swingsPend", { ...read("baffy.swingsPend", {}), [id]: rev });
+  await mediaPut("swings:" + id, data);
+  if (up) swingsUpload();
+}
+let swingsBusy = false;
+async function swingsUpload() {
+  const m = member(); if (!m || swingsBusy) return;
+  swingsBusy = true;
+  for (const [id, rev] of Object.entries(read("baffy.swingsPend", {}))) {
+    const data = await mediaGet("swings:" + id); if (!data) continue;
+    try { await api({ action: "swings_put", token: m.token, session: +id, data }); } catch { continue; } // sin red se queda pendiente
+    const left = read("baffy.swingsPend", {});
+    if (left[id] === rev) { delete left[id]; write("baffy.swingsPend", left); } // si ha cambiado mientras subía, sigue pendiente
+  }
+  swingsBusy = false;
+}
 // En un móvil nuevo: pregunta al servidor qué sesiones tienen imagen.
 async function evoCloud() {
   const m = member(); if (!m) return;
@@ -1098,6 +1119,6 @@ async function share() {
   };
   $("shr-go").onclick = () => out(false); $("shr-save").onclick = () => out(true);
 }
-window.BaffyProfile = { record, open, openEvo, evoPlan, compute, ceremony, flushCeremony, shareCard, CARD_STYLES, watching, openBeforeAfter, mediaPut, mediaGet, CLUBS, RULES };
-// Al abrir: sube las imágenes que falten y, si este móvil no sabe cuáles hay en el servidor, lo pregunta.
-if (member()) { evoUpload(); if (!localStorage.getItem("baffy.evoCloud")) evoCloud(); }
+window.BaffyProfile = { record, open, openEvo, evoPlan, compute, ceremony, flushCeremony, shareCard, CARD_STYLES, watching, keepSwings, openBeforeAfter, mediaPut, mediaGet, CLUBS, RULES };
+// Al abrir: sube las imágenes y las medidas que falten y, si este móvil no sabe cuáles hay en el servidor, lo pregunta.
+if (member()) { evoUpload(); swingsUpload(); if (!localStorage.getItem("baffy.evoCloud")) evoCloud(); }

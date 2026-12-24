@@ -4,7 +4,8 @@
 // link (código de 10 minutos para entrar en otro dispositivo) y login (entrar con ese código: el dispositivo nuevo recibe su propia llave),
 // mail_start (manda un código de 6 cifras al correo del socio) y mail_login (entrar con ese código),
 // invite (crea una invitación nueva; solo socios con members.inv_unlimited, hoy el n.º 0001, que reparte por clubs),
-// pic_put (guarda la imagen del mejor swing de una sesión, para el antes y el después), pics (qué sesiones tienen imagen) y pic_get (hasta 6 de esas imágenes).
+// pic_put (guarda la imagen del mejor swing de una sesión, para el antes y el después), pics (qué sesiones tienen imagen) y pic_get (hasta 6 de esas imágenes),
+// swings_put (guarda las medidas de cada swing de una sesión; volver a mandarla la sustituye).
 // El correo sale por Resend: hace falta el secreto RESEND_API_KEY; MAIL_FROM solo si se quiere otro remitente (por defecto "Baffy <hola@baffyapp.com>", dominio verificado en Resend).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -187,6 +188,15 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await db.from("member_pics").select("session_id, pics").eq("member_id", m.id).in("session_id", ids);
     if (error) return json({ error: "SERVER" }, 500);
     return json({ pics: (data ?? []).map((r) => ({ session: Number(r.session_id), ...r.pics })) });
+  }
+  // Las medidas de cada swing. No se mira qué medidas trae, solo la forma y el tamaño: así caben medidas nuevas sin cambiar esto.
+  if (b.action === "swings_put") {
+    const id = Number(b.session), data = b.data as Record<string, unknown> | undefined;
+    if (!Number.isSafeInteger(id) || id < 1.7e12 || id > Date.now() + 864e5 || !data || typeof data !== "object" || !Array.isArray(data.swings)) return json({ error: "BODY" }, 400);
+    if (!data.swings.length || data.swings.length > 500 || JSON.stringify(data).length > 600000) return json({ error: "BODY" }, 400);
+    const { error } = await db.from("member_swings").upsert({ member_id: m.id, session_id: id, taken_at: new Date(id).toISOString(), data, updated_at: new Date().toISOString() });
+    if (error) return json({ error: "SERVER" }, 500);
+    return json({ ok: true });
   }
   if (b.action === "me") return json(await card(m));
   return json({ error: "ACTION" }, 400);
