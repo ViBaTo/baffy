@@ -2,24 +2,29 @@
 // Las imágenes de cada swing se guardaban a 480 píxeles de ancho porque en bruto no caben en la memoria del móvil.
 // Aquí se comprimen como vídeo, con el chip del móvil, al tamaño que da la cámara, y cada imagen conserva su instante exacto:
 // así la línea y la marca caen en la misma imagen en la que se midió.
+// Al abrir la cámara se prueba solo: comprime unas imágenes, las vuelve a abrir y mira que salgan iguales. Hasta que pasa, no se usa.
 // Si el navegador no puede (Safari anterior a 16.4) o algo falla, no se guarda nada y la repetición usa las imágenes de siempre.
 const CODECS = [["avc1.64002a", { avc: { format: "avc" } }], ["avc1.4d002a", { avc: { format: "avc" } }], ["vp09.00.41.08", {}], ["vp8", {}]];
-const BITRATE = 12e6, KEY_EVERY = 15, MAX_BYTES = 150e6; // bits por segundo; imagen completa cada 15; memoria para toda la sesión
+const BITRATE = 12e6, KEY_EVERY = 15, MAX_BYTES = 80e6, WAIT = 3000; // bits por segundo; imagen completa cada 15; memoria para toda la sesión; lo más que se espera al codificador, en ms
 
 let enc = null, conf = null, size = "", state = "idle"; // idle → opening → on | off
-let buf = null, sinceKey = 0, gen = 0;
+let buf = null, sinceKey = 0, gen = 0, fails = 0;
 const pending = new Map(); // instante → grabación a la que pertenece (el codificador entrega con retraso)
 const cv = document.createElement("canvas"), cx = cv.getContext("2d", { alpha: false });
 const us = (ts) => Math.round(ts * 1000);
 
-function off() { state = "off"; buf = null; pending.clear(); try { if (enc && enc.state !== "closed") enc.close(); } catch {} enc = null; }
+const within = (p, ms = WAIT) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error("tarda demasiado")), ms); })]).finally(() => clearTimeout(t)); };
+function drop() { gen++; buf = null; pending.clear(); try { if (enc && enc.state !== "closed") enc.close(); } catch {} enc = null; }
+// Se deja de usar en toda la sesión.
+export function hdOff() { drop(); state = "off"; }
+// Un fallo suelto (al volver de otra app, por ejemplo): se vuelve a abrir y a probar. A la tercera se deja.
+function failed() { if (++fails >= 3) return hdOff(); drop(); state = "idle"; size = ""; }
+export const hdState = () => (state === "on" ? "vídeo nítido" : state === "off" ? "vídeo normal" : "probando el vídeo");
 
-async function open(w, h) {
-  const my = ++gen;
-  state = "opening"; size = `${w}x${h}`; buf = null; pending.clear();
-  try { if (enc && enc.state !== "closed") enc.close(); } catch {}
-  enc = null;
-  if (typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return off();
+async function open(video, w, h) {
+  drop(); state = "opening"; size = `${w}x${h}`;
+  let my = gen;
+  if (typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return hdOff();
   for (const [codec, extra] of CODECS) {
     const c = { codec, width: w, height: h, bitrate: BITRATE, framerate: 30, latencyMode: "quality", ...extra };
     let ok = false; try { ok = (await VideoEncoder.isConfigSupported(c)).supported; } catch {}
@@ -36,13 +41,38 @@ async function open(w, h) {
           const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
           rec.conf = conf; rec.bytes += data.length; rec.chunks.push({ t: chunk.timestamp, key: chunk.type === "key", data });
         },
-        error: () => { if (my === gen) off(); },
+        error: () => { if (my === gen && state === "on") failed(); },
       });
-      enc.configure(c); cv.width = w; cv.height = h; state = "on";
-      return;
-    } catch {}
+      enc.configure(c); cv.width = w; cv.height = h;
+      const good = await selfTest(video);
+      if (my !== gen) return;
+      if (good) { state = "on"; return; }
+    } catch { if (my !== gen) return; }
+    drop(); my = gen; // este formato no va: se prueba el siguiente
   }
-  off();
+  hdOff();
+}
+// Comprime cuatro imágenes de la cámara, las abre y compara la última con la original (así se ve también si sale girada o en negro).
+async function selfTest(video) {
+  const rec = { chunks: [], bytes: 0, conf: null };
+  const tiny = document.createElement("canvas"), tx = tiny.getContext("2d", { willReadFrequently: true }); tiny.width = tiny.height = 16;
+  const look = (src) => { tx.drawImage(src, 0, 0, 16, 16); return tx.getImageData(0, 0, 16, 16).data; };
+  let before = null;
+  for (let i = 0; i < 4; i++) {
+    cx.drawImage(video, 0, 0, cv.width, cv.height); before = look(cv);
+    const f = new VideoFrame(cv, { timestamp: i * 33000 }); pending.set(i * 33000, rec);
+    enc.encode(f, { keyFrame: !i }); f.close();
+  }
+  await within(enc.flush());
+  if (rec.chunks.length !== 4 || !rec.conf) return false;
+  const rd = hdReader({ chunks: rec.chunks, conf: rec.conf, t0: 0, show: [33000, 66000, 99000] });
+  try {
+    let n = 0, after = null;
+    for (; n < 4; n++) { const f = await rd.next(); if (!f) break; after = look(f); f.close(); }
+    if (n < 4) return false;
+    let d = 0; for (let i = 0; i < before.length; i++) d += Math.abs(before[i] - after[i]);
+    return d / before.length < 12;
+  } finally { rd.close(); }
 }
 const copy = (d) => new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0));
 
@@ -50,7 +80,7 @@ const copy = (d) => new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byte
 export function hdReady(video) {
   const w = video.videoWidth & ~1, h = video.videoHeight & ~1;
   if (!w || !h || state === "off" || `${w}x${h}` === size) return;
-  open(w, h);
+  open(video, w, h);
 }
 // Empieza de cero con la imagen de la colocación.
 export function hdStart(video, ts) { hdReady(video); if (state !== "on") { buf = null; return; } buf = { chunks: [], bytes: 0, conf: null, w: cv.width, h: cv.height, t0: us(ts) }; sinceKey = KEY_EVERY; hdPush(video, ts); }
@@ -64,14 +94,15 @@ export function hdPush(video, ts) {
     const f = new VideoFrame(cv, { timestamp: us(ts) }), keyFrame = sinceKey >= KEY_EVERY;
     sinceKey = keyFrame ? 1 : sinceKey + 1;
     pending.set(us(ts), buf);
-    enc.encode(f, { keyFrame }); f.close();
-  } catch { off(); }
+    try { enc.encode(f, { keyFrame }); } finally { f.close(); }
+  } catch { failed(); }
 }
 // Cierra la grabación: { chunks, conf, w, h, t0, show } o null. show = instantes que se enseñan después de la colocación.
 export async function hdTake(times) {
   const rec = buf; buf = null;
   if (!rec || state !== "on") return null;
-  try { await enc.flush(); } catch { return null; }
+  const my = gen;
+  try { await within(enc.flush()); } catch { if (my === gen) failed(); return null; }
   const show = times.map(us), last = Math.max(rec.t0, ...show);
   const have = new Set(rec.chunks.map((c) => c.t));
   if (!rec.conf || !have.has(rec.t0) || !show.every((t) => have.has(t))) return null;

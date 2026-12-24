@@ -3,7 +3,7 @@
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
 import { findShaft, shaftAngle } from "./club.js?v=1";
 import { CLUBS, clubName, parseSaid, canListen, listen, stopListening, say, unlockVoice, keepPalos, setPaloMeters, paloMeters, toUnit, fromUnit, unitLabel } from "./shots.js?v=2";
-import { hdReady, hdStart, hdPush, hdTake, hdTrim, hdReader } from "./hd.js?v=1";
+import { hdReady, hdStart, hdPush, hdTake, hdTrim, hdReader, hdOff, hdState } from "./hd.js?v=1";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -213,6 +213,15 @@ async function openCamera() {
 // Lo primero es medir bien: si con la imagen grande el móvil analiza menos de 24 imágenes por segundo durante tres segundos,
 // se baja la cámara a 720×1280. Una vez por sesión y nunca con un swing a medias.
 let slowSince = 0, tuned = false;
+// Guardar el vídeo nítido no puede frenar la medida: si en dos swings seguidos el móvil analiza menos de 22 imágenes por segundo
+// cuando en reposo pasa de 28, se deja de guardar y sigue la repetición de siempre.
+let idleFps = 0, slowSwings = 0;
+function watchHd(list) {
+  if (list.length < 8 || hdState() !== "vídeo nítido") return;
+  const gaps = list.slice(1).map((f, i) => f.ts - list[i].ts).sort((a, b) => a - b);
+  slowSwings = idleFps >= 28 && 1000 / gaps[gaps.length >> 1] < 22 ? slowSwings + 1 : 0;
+  if (slowSwings >= 2) hdOff();
+}
 function tuneCam(ts) {
   if (tuned || !fpsAvg || Math.min(video.videoWidth, video.videoHeight) <= 720) return;
   if (fpsAvg >= 24) { slowSince = 0; return; }
@@ -473,7 +482,7 @@ $("b-points").onclick = () => {
   $("s-cam").classList.toggle("points", showPoints);
   $("b-points").setAttribute("aria-pressed", String(showPoints));
   $("b-points").textContent = showPoints ? "Ocultar puntos" : "Ver puntos";
-  $("cam-info").textContent = showPoints ? camInfo + (video.videoWidth ? ` · recibo ${video.videoWidth}×${video.videoHeight}` : "") + (fpsAvg ? ` · analizo ${Math.round(fpsAvg)} img/s` : "") : "";
+  paintCamInfo();
 };
 
 function stopAll() {
@@ -525,12 +534,18 @@ function loop() {
       if (!onCam) { /* solo el gesto */ }
       else if (phase === "checks") checks(lm, ts);
       else track(lm, ts);
-      if (onCam && !addr && !inSwing) { tuneCam(ts); hdReady(video); }
+      if (onCam && !addr && !inSwing) { tuneCam(ts); hdReady(video); idleFps = fpsAvg; }
+      if (onCam && showPoints && ts - infoAt > 500) paintCamInfo();
     }
   }
   if (running) requestAnimationFrame(loop); else looping = false;
 }
 
+let infoAt = 0;
+function paintCamInfo() {
+  infoAt = performance.now();
+  $("cam-info").textContent = showPoints ? camInfo + (video.videoWidth ? ` · recibo ${video.videoWidth}×${video.videoHeight}` : "") + (fpsAvg ? ` · analizo ${Math.round(fpsAvg)} img/s` : "") + (stream ? ` · ${hdState()}` : "") : "";
+}
 function drawPoints(lm) {
   overlay.width = video.videoWidth || 360; overlay.height = video.videoHeight || 640;
   octx.clearRect(0, 0, overlay.width, overlay.height);
@@ -892,6 +907,7 @@ function saveSwing(topF, impF, apexF) {
     frames: seq.map((f) => ({ src: f.img.toDataURL("image/jpeg", 0.82), ts: f.ts })),
     axis: m.axis, line: m.line, off: m.off, end: m.end, cm: m.cm, a: m.a, b: m.b, label: LABEL[kind](m), gap: kind !== "ok",
   } : null;
+  watchHd(frames);
   // La misma repetición en vídeo nítido, con todas las imágenes hasta ese momento. Tarda un instante; mientras, clip.hdWait.
   if (clip) {
     const times = target.ts > addr.imgTs ? [...pre, ...frames].filter((f) => f.ts > addr.imgTs && f.ts <= target.ts).map((f) => f.ts) : [];
