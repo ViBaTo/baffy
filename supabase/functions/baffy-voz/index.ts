@@ -101,6 +101,10 @@ async function deRetell(de: string, k: string, b: Record<string, any>) {
   const { data: c } = await db.from("voice_config").select("hook").eq("id", 1).single();
   if (!c || k !== c.hook) return json({ error: "NO" }, 401);
   const id = String(b.call?.call_id || "");
+  if (de === "prueba") { // comprobar la clave y dejar el agente creado, sin abrir ninguna llamada
+    try { return json({ agente: await agente(), voces: (await voces()).map((v) => [v.voice_name, v.gender, v.accent, v.provider]) }); }
+    catch (e) { return json({ error: e instanceof RetellError ? `${e.status} ${e.message.slice(0, 400)}` : String(e) }, 502); }
+  }
   if (de === "aviso") {
     const l = b.call || {};
     await db.from("voice_calls").update({
@@ -128,7 +132,7 @@ Deno.serve(async (req: Request) => {
   try { b = await req.json(); } catch { return json({ error: "BODY" }, 400); }
   if (!b || typeof b !== "object") return json({ error: "BODY" }, 400);
   const q = new URL(req.url).searchParams, de = q.get("de");
-  if (de === "apuntar" || de === "aviso") return deRetell(de, q.get("k") || "", b);
+  if (de === "apuntar" || de === "aviso" || de === "prueba") return deRetell(de, q.get("k") || "", b);
 
   const m = await member(b.token);
   if (!m) return json({ error: "NO_MEMBER" }, 401);
