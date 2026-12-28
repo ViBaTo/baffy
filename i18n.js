@@ -52,6 +52,10 @@
     // ---------- el swing bueno, el palo, la distancia y la voz ----------
     "Palo": "Club", "Sin elegir": "Not set", "Sin palo elegido": "No club set", "sin palo": "no club",
     "Madera 3": "3 wood", "Madera 5": "5 wood", "Híbrido": "Hybrid", "Hierro {n}": "{0} iron",
+    "Conversar con Baffy": "Have a conversation with Baffy", "Su voz": "His voice", "Oír": "Listen", "Llamando a Baffy…": "Calling Baffy…", "Hablando con Baffy · Colgar": "Talking to Baffy · Hang up",
+    "Con los cascos puestos. Habláis mientras practicas: te comenta cada swing y apunta la bola, los metros y el palo que le digas. Como mucho, veinte minutos seguidos.": "With your headphones on. You talk while you practice: he comments on each swing and notes the ball, distance and club you tell him. Twenty minutes at a time at most. For now he speaks Spanish.",
+    "La conversación se ha cerrado. Sigo grabando tus swings.": "The conversation has ended. I'm still recording your swings.",
+    "No he podido abrir la conversación.": "I couldn't start the conversation.",
     "Hablarle a Baffy": "Talk to Baffy", "Te escucho": "Listening", "Te he oído: «{}»": "I heard: \"{0}\"",
     "Tras cada swing te escucho unos segundos. Di «buena» si quieres repetirlo. Si quieres, también hacia dónde fue («derecha», «izquierda», «por el suelo», «alta») y los metros. Para cambiar de palo: «palo hierro siete».": "After each swing I listen for a few seconds. Say \"good\" if it's one to repeat. If you like, also where it went (\"right\", \"left\", \"ground\", \"high\") and the distance. To change club: \"seven iron\".",
     "No he podido usar el micrófono en este móvil. Marca tus buenos levantando una mano.": "I couldn't use the microphone on this phone. Mark your good ones by raising a hand.",

@@ -3,6 +3,7 @@
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
 import { findShaft, shaftAngle } from "./club.js?v=1";
 import { CLUBS, clubName, parseSaid, canListen, listen, stopListening, say, unlockVoice, keepPalos, setPaloMeters, paloMeters, toUnit, fromUnit, unitLabel } from "./shots.js?v=2";
+import * as voz from "./voz.js?v=1";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -60,7 +61,7 @@ function setCam(state, icon, title, sub) {
   }
   $("cam-sub").textContent = sub || "";
   if (camMode === "rear" && running) cue(state === "bad" ? icon : "", sub);
-  if (state === "bad" && running) talkCam(title.replace(/<br>/g, " ") + ".");
+  if (state === "bad" && running) { const t = title.replace(/<br>/g, " ") + "."; if (voz.active()) voz.cam(`${t} ${sub || ""}`); else talkCam(t); }
 }
 // Con la cámara trasera no ves la pantalla: cada aviso tiene su sonido y se repite mientras siga.
 // Un grave largo: aléjate. Dos graves: acércate. Tres graves: no te veo o falta luz. Uno medio: sube los brazos.
@@ -123,7 +124,7 @@ $("b-start").onclick = () => {
   const saved = localStorage.getItem("baffy.height");
   if (saved) $("i-height").value = saved;
   show("s-setup");
-  showCoachTopic(); setupView();
+  showCoachTopic(); setupView(); showChat();
   initModel(); // empieza a descargar el modelo mientras lee
 };
 
@@ -142,7 +143,8 @@ async function initModel() {
 
 $("b-camera").onclick = async () => {
   // Con este toque se desbloquea la voz del iPhone; si Baffy va a hablar, empieza ya.
-  if (talks()) { stopListening(); talkCam("Vale. Deja el móvil y colócate.", true); } else unlockVoice();
+  const chat = voz.wanted();
+  if (talks() && !chat) { stopListening(); talkCam("Vale. Deja el móvil y colócate.", true); } else unlockVoice();
   heightCm = Math.min(220, Math.max(120, Number($("i-height").value) || 175));
   localStorage.setItem("baffy.height", String(heightCm));
   $("setup-msg").textContent = "";
@@ -153,10 +155,10 @@ $("b-camera").onclick = async () => {
   }
   mirror = camMode === "front";
   $("s-cam").classList.toggle("rear", !mirror);
-  if (camMode === "rear") setMode("seguida"); // sin pantalla a la vista, los resultados se miran al final
+  if (camMode === "rear" || chat) setMode("seguida"); // sin pantalla a la vista (o hablando con Baffy), los resultados se miran al final
   video.srcObject = stream;
   await video.play().catch(() => {});
-  show("s-cam");
+  show("s-cam"); startChat();
   setCam("busy", "wait", "Preparando", "Cargando el análisis, unos segundos");
   try { await initModel(); }
   catch (e) { setCam("busy", "wait", "Algo ha fallado", "No se ha podido cargar el análisis. Revisa la conexión y vuelve a intentarlo."); return; }
@@ -264,6 +266,7 @@ const talks = () => voiceOn || camMode === "rear";
 let lastTalk = "", lastTalkAt = 0;
 // Avisos de la cámara: el mismo no se repite antes de ocho segundos, y ninguno pisa al anterior antes de dos y medio.
 function talkCam(text, now) {
+  if (voz.active()) return; // de la colocación se encarga la conversación (ver setCam)
   if (!talks()) return;
   const t = performance.now();
   if (!now && ((text === lastTalk && t - lastTalkAt < 8000) || t - lastTalkAt < 2500)) return;
@@ -271,11 +274,13 @@ function talkCam(text, now) {
 }
 // Decir algo: se deja de escuchar, se habla y, si quedan segundos de escucha de este swing, se vuelve a escuchar.
 function speak(text, then) {
+  if (voz.active()) return;
   stopListening(); $("cam-ear").hidden = true;
   say(text, () => { then && then(); resumeEar(); });
 }
 let earFor = null, earUntil = 0, earMiss = false;
 function resumeEar() {
+  if (voz.active()) return;
   const left = earUntil - performance.now();
   if (!voiceOn || !earFor || !swings.includes(earFor) || inSwing || left < 2500 || !running && !$("s-result").classList.contains("active")) return;
   $("cam-ear").hidden = false;
@@ -286,6 +291,7 @@ function resumeEar() {
 }
 // Tras cada swing: Baffy dice que lo ha guardado (y, si hay swings buenos guardados, qué cambia) y después escucha.
 function hearShot(sw) {
+  if (voz.active()) return tellSwing(sw);
   const d = snd === "voz" || talks() ? vsMolde(sw) : null, like = d ? " " + tr(d.length ? d[0].t : "Como tus buenos.") : "";
   if (!talks()) { if (snd === "voz" && like && mode === "seguida" && !drill) setTimeout(() => say(like), 500); return; }
   earFor = voiceOn ? sw : null; earMiss = false; earUntil = 0;
@@ -309,6 +315,71 @@ function heard(text) {
   // Y de palabra: lo que ha entendido. Si no ha entendido nada, lo dice una vez por swing.
   if (out.length) speak(out.map(tr).join(". ") + ".");
   else if (!earMiss) { earMiss = true; speak("No te he entendido."); }
+}
+
+// ---------- conversar con Baffy (voz.js) ----------
+// Prueba, solo para el socio 1. Con la conversación abierta, Baffy recibe cada swing y contesta de viva voz.
+const CHAT_HELP = "Con los cascos puestos. Habláis mientras practicas: te comenta cada swing y apunta la bola, los metros y el palo que le digas. Como mucho, veinte minutos seguidos.";
+function setChat(on) {
+  voz.want(on);
+  document.querySelectorAll("#chat-choice button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.chat === "si") === on)));
+  $("chat-help").textContent = on ? CHAT_HELP : ""; $("row-chat-voz").hidden = !on;
+  $("row-voice").hidden = on || !canListen(); $("voice-help").hidden = on;
+  if (on) loadVoces();
+}
+let vocesList = null;
+async function loadVoces() {
+  if (vocesList) return;
+  try { vocesList = await voz.voces(); } catch { $("row-chat-voz").hidden = true; return; }
+  const sel = $("chat-voz"), saved = localStorage.getItem("baffy.charla.voz");
+  sel.replaceChildren(...vocesList.map((v, i) => new Option(`${v.genero === "female" ? "Mujer" : "Hombre"} · ${v.nombre}`, v.id, i === 0, v.id === saved)));
+}
+$("chat-voz").onchange = (e) => localStorage.setItem("baffy.charla.voz", e.target.value);
+let sample = null;
+$("b-chat-oir").onclick = () => { const v = (vocesList || []).find((x) => x.id === $("chat-voz").value); sample?.pause(); if (v && v.muestra) { sample = new Audio(v.muestra); sample.play().catch(() => {}); } };
+function showChat() {
+  $("row-chat").hidden = !voz.allowed();
+  if (voz.allowed()) setChat(voz.wanted());
+}
+document.querySelectorAll("#chat-choice button").forEach((b) => (b.onclick = () => setChat(b.dataset.chat === "si")));
+$("b-voz").onclick = () => voz.stop();
+function startChat() {
+  if (!voz.wanted() || voz.active()) return;
+  sample?.pause(); stopListening(); $("cam-ear").hidden = true;
+  const ctx = window.BaffyContext ? window.BaffyContext() : {};
+  voz.start({ ...ctx, plan: null, ultima: null, palo: club, unidad: unitLabel() }, {
+    info: () => ({ camara: camInfo, img_s: Math.round(fpsAvg) || null, swings: swings.length }),
+    event: saidToBaffy,
+    state: (st, why) => {
+      $("b-voz").hidden = st === "fin"; $("b-voz").textContent = st === "viva" ? "Hablando con Baffy · Colgar" : "Llamando a Baffy…";
+      // Al abrir el micrófono el iPhone puede parar los pitidos: se reanudan.
+      if (audio && audio.state !== "running") audio.resume().catch(() => {});
+      if (why) { $("cam-info").textContent = why; tone(262, 380); if (talks()) say(why); }
+    },
+  });
+}
+// Lo que ha pasado en el swing, para que Baffy lo comente.
+function tellSwing(sw) {
+  const F = FAULTS[sw.kind], d = vsMolde(sw), L = [`SWING ${sw.n}${sw.club ? ` con ${clubName(sw.club)}` : ""}, ${sw.faceOn ? "grabado de frente" : "grabado desde atrás"}.`];
+  L.push(F ? `Medido: ${F.seen} (${sw.short}). Corrección: ${lr(F.title)}. Imagen: ${lr(F.image)}` : `Medido: ningún fallo. ${sw.text}`);
+  if (d) L.push(d.length ? `Frente a sus swings buenos: ${d[0].t}` : "Se parece a sus swings buenos.");
+  if (sw.vs && sw.isBest) L.push("Es su mejor swing hasta hoy en esta vista.");
+  if (drill) L.push(`Está haciendo un ejercicio para: ${FAULTS[drill.k] ? FAULTS[drill.k].seen : "la pausa arriba"}. Mira solo eso.`);
+  const c = REAL.map((k) => [k, swings.filter((s) => s.flags[k]).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 2);
+  L.push(`Hoy lleva ${swings.length} swings${c.length ? ": " + c.map(([k, n]) => `${FAULTS[k].seen} en ${n}`).join(", ") : ", ninguno con fallo"}.`);
+  voz.tell(L.join(" "));
+}
+// Lo que Baffy ha apuntado hablando: va al swing que diga o, si no, al último.
+function saidToBaffy(e) {
+  if (e.palo && clubName(e.palo) && e.palo !== club) setClub(e.palo);
+  const sw = swings.find((s) => s.n === e.swing) || swings[swings.length - 1];
+  if (!sw) return;
+  if (e.palo && !sw.club) sw.club = e.palo;
+  if (e.bola) sw.shot = e.bola;
+  if (e.distancia) sw.dist = fromUnit(e.distancia);
+  if (typeof e.buena === "boolean" && e.buena !== sw.good) markGood(sw, e.buena, true);
+  keepSwings();
+  if ($("s-cam").classList.contains("active") && !inSwing) $("cam-sub").textContent = `Swing ${sw.n}: ` + [e.palo && clubName(e.palo), e.bola && BALL_SAY[e.bola], e.distancia && `${e.distancia} ${unitLabel()}`, e.buena && "Bueno"].filter(Boolean).join(" · ");
 }
 
 // ---------- tu molde: tus swings buenos de todos los días ----------
@@ -417,7 +488,8 @@ function markGood(sw, on, quiet) {
   if (!swings.includes(sw) || sw.good === on) return;
   sw.good = on; keepMolde(sw, on); keepSwings();
   if (on) [784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 110), i * 120)); else tone(262, 380);
-  if (!quiet && talks()) speak(on ? "Buena, guardada." : "Quitada.");
+  if (!quiet && voz.active()) voz.tell(`DATO: ha marcado el swing ${sw.n} ${on ? "como bueno" : "como no bueno"} con la mano.`, false);
+  else if (!quiet && talks()) speak(on ? "Buena, guardada." : "Quitada.");
   if ($("s-cam").classList.contains("active") && phase !== "checks") {
     setCam("ok", "check", on ? "Bueno.<br>Lo guardo" : "Marca quitada", `Swing ${sw.n}`);
     clearTimeout(markGood.t); markGood.t = setTimeout(() => { if (!inSwing && phase === "ready" && $("s-cam").classList.contains("active")) setCam("ok", "check", "Listo.<br>Haz tu swing", `${goodCount()} ${goodCount() === 1 ? "bueno" : "buenos"} de ${swings.length}`); }, 1800);
@@ -438,7 +510,7 @@ document.querySelectorAll("#mode button").forEach((b) => (b.onclick = () => setM
 
 // Al volver a practicar se comprueba otra vez que estás bien colocado (sin pedirte subir los brazos de nuevo).
 function resume() {
-  show("s-cam"); resetSwing();
+  show("s-cam"); startChat(); resetSwing();
   phase = "checks"; okSince = 0; setPill("body", false);
   setCam("busy", "wait", "Colócate", "Compruebo que te veo bien");
   startLoop();
@@ -462,6 +534,7 @@ $("b-points").onclick = () => {
 };
 
 function stopAll() {
+  voz.stop();
   earFor = null; try { speechSynthesis.cancel(); } catch {}
   headTone(0); stopListening(); $("cam-ear").hidden = true; markWin = null;
   running = false; drill = null; drillHead(); renderHome();
@@ -581,7 +654,7 @@ function checks(lm, ts) {
   if (ts - okSince > 500) {
     phase = "ready"; tone(880, 160); setTimeout(() => tone(1175, 200), 170);
     setCam("ok", "check", "Listo.<br>Haz tu swing", "No hace falta que toques nada");
-    talkCam("Listo. Haz tu swing.", true);
+    talkCam("Listo. Haz tu swing.", true); voz.tell("COLOCACIÓN: ya le veo bien. Dile que está listo y que tire cuando quiera.");
   } else setCam("ok", "check", "Quieto un momento", "");
 }
 
@@ -631,7 +704,7 @@ function track(lm, ts) {
         };
       }
     } else if (addr && hands.y < sh.y && handsApart(lm) < 0.6 && ts - addr.ts < 3000) {
-      inSwing = true; swingStart = ts; top = null; low = null; frozenAt = 0; frames = []; maxApart = 0;
+      inSwing = true; voz.hush(true); swingStart = ts; top = null; low = null; frozenAt = 0; frames = []; maxApart = 0;
       setCam("ok", "wait", "Swing", "");
     } else {
       // Las manos ya se mueven pero aún no es swing: guardamos estas imágenes para enseñar la subida desde el principio.
@@ -688,7 +761,8 @@ function finish(ts, missedDown) {
 }
 
 function notASwing(why) {
-  headTone(0);
+  headTone(0); voz.hush(false);
+  if (voz.active()) voz.tell(`NO CONTADO: ${why || "Eso no parecía un swing."}`);
   inSwing = false; addr = null; addrBuf = []; top = null; low = null; frames = []; pre = [];
   setCam("ok", "check", "Listo.<br>Haz tu swing", why || "Eso no parecía un swing.");
   talkCam(why || "Eso no parecía un swing.", true);
@@ -900,7 +974,7 @@ function saveSwing(topF, impF, apexF) {
     club, good: false, shot: null, dist: 0, ref, vsKey, mine,
     imgs: [mark(addr.img, addr.head, addr.head), mark(topF.img, addr.head, topF.head), mark(impF.img, addr.head, impF.head)],
   };
-  swings.push(sw); updateCount(); headTone(0);
+  swings.push(sw); updateCount(); headTone(0); voz.hush(false);
   inSwing = false; addr = null; addrBuf = []; frames = []; pre = []; top = null; low = null;
 
   // Diez segundos para marcarlo como bueno (con la mano o diciendo «buena»).
@@ -1224,7 +1298,7 @@ function seenText(f, n, st) {
 function loadSessions() { try { return JSON.parse(localStorage.getItem("baffy.sessions") || "[]"); } catch { return []; } }
 
 function openSummary() {
-  running = false;
+  running = false; voz.stop();
   earFor = null; stopListening(); $("cam-ear").hidden = true; markWin = null;
   keepSwings(true);
   renderSummary();
@@ -1508,7 +1582,7 @@ function drillSwing(sw) {
 }
 function endBlock() {
   if (!drill) return;
-  running = false; drill.ended = true; cp = null;
+  voz.stop(); running = false; drill.ended = true; cp = null;
   keepSwings(true);
   if (!drill.done) { drill = null; drillHead(); return renderSummary(); }
   if (drill.ex === "check") return exerciseResult(); // en el checkpoint no se golpea la bola
