@@ -39,16 +39,9 @@ async function member(token: unknown) {
 }
 
 type Voz = { voice_id: string; voice_name: string; gender: string; provider: string; accent?: string; preview_audio_url?: string };
-// Voces con acento español que entran en el precio normal (las de ElevenLabs cuestan más). Las tres primeras se ofrecen en la app.
-async function voces(): Promise<Voz[]> {
-  const all = (await retell("GET", "/list-voices")) as Voz[];
-  const es = all.filter((v) => /spanish|spain|castil/i.test(v.accent || ""));
-  const rank = (v: Voz) => (/spain|castil/i.test(v.accent || "") ? 0 : 2) + (v.provider === "elevenlabs" ? 4 : 0);
-  const list = (es.length ? es : all).sort((a, b) => rank(a) - rank(b));
-  const out: Voz[] = [];
-  for (const g of ["male", "female", "male", "female"]) { const v = list.find((x) => x.gender === g && !out.includes(x)); if (v) out.push(v); }
-  return out.length ? out : list.slice(0, 4);
-}
+// Voz de hombre con acento de España, como pidió Vicente (28-dic). Es una voz de Cartesia añadida a la cuenta de Retell y puesta en el agente.
+const VOZ = /^Luis\b/;
+const voces = async () => ((await retell("GET", "/list-voices")) as Voz[]).filter((v) => VOZ.test(v.voice_name));
 
 async function agente(): Promise<string> {
   const { data: c } = await db.from("voice_config").select("*").eq("id", 1).single();
@@ -90,7 +83,7 @@ async function agente(): Promise<string> {
   else { llm_id = (await retell("POST", "/create-retell-llm", llm)).llm_id; await db.from("voice_config").update({ llm_id }).eq("id", 1); }
   if (agent_id) await retell("PATCH", `/update-agent/${agent_id}`, ag);
   else {
-    const v = (await voces())[0]; if (!v) throw new Error("sin voces");
+    const v = (await voces())[0]; if (!v) throw new Error("falta la voz Luis en la cuenta de Retell");
     agent_id = (await retell("POST", "/create-agent", { ...ag, voice_id: v.voice_id, response_engine: { type: "retell-llm", llm_id } })).agent_id;
   }
   await db.from("voice_config").update({ agent_id, hash }).eq("id", 1);
@@ -144,10 +137,9 @@ Deno.serve(async (req: Request) => {
       if (JSON.stringify(b.context ?? {}).length > 60000) return json({ error: "BODY" }, 400);
       const { count } = await db.from("voice_calls").select("call_id", { count: "exact", head: true }).eq("member_id", m.id).gt("started_at", new Date(Date.now() - 864e5).toISOString());
       if ((count ?? 0) >= MAX_DIA) return json({ error: "LIMIT" }, 429);
-      const agent_id = await agente(), voz = typeof b.voz === "string" && /^[\w-]{3,80}$/.test(b.voz) ? b.voz : null;
+      const agent_id = await agente();
       const c = await retell("POST", "/v3/create-web-call", {
         agent_id, agent_version: "latest", retell_llm_dynamic_variables: { ficha: ficha(b.context), saludo: saludo(b.context) },
-        ...(voz ? { agent_override: { agent: { voice_id: voz } } } : {}),
       });
       const { error } = await db.from("voice_calls").insert({ call_id: c.call_id, member_id: m.id });
       if (error) { console.error("llamada", error.message); return json({ error: "SERVER" }, 500); }
