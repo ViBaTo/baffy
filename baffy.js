@@ -36,6 +36,8 @@ function context() {
   };
 }
 
+window.BaffyContext = context; // la conversación por voz (voz.js) usa la misma ficha
+
 async function pics() { try { return (window.BAFFY && window.BAFFY.pics ? await window.BAFFY.pics() : []) || []; } catch { return []; } }
 
 // ---------- pintar ----------
