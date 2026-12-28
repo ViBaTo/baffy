@@ -53,10 +53,10 @@ export const RULES = {
   minSwings: 5,
 };
 // Qué vista hace falta para mirar cada cosa.
-const VIEW = { tall: "side", crouch: "side", close: "side", sway: "front", hang: "front", turn: "front", tempo: "front", up: "any", down: "any", wing: "front", flip: "front" };
+const VIEW = { tall: "side", crouch: "side", close: "side", sway: "front", hang: "front", turn: "front", tempo: "front", up: "any", down: "any", wing: "front", flip: "front", reach: "side", bend: "side", balance: "side" };
 const NAMES = {
   tall: "Te colocas muy de pie", crouch: "Te colocas muy agachado", up: "Subes la cabeza", down: "Bajas la cabeza", sway: "Te vas hacia atrás al subir",
-  close: "Te acercas a la bola", hang: "Te quedas atrás", turn: "Giras poco los hombros", tempo: "Subes con prisa",
+  close: "Te enderezas antes de pegar", reach: "Te colocas con los brazos muy estirados", bend: "Te enderezas al subir el palo", balance: "Terminas sin equilibrio", hang: "Te quedas atrás", turn: "Giras poco los hombros", tempo: "Subes con prisa",
   wing: "Encoges el brazo de delante tras el golpe", flip: "La cabeza del palo adelanta a tus manos",
 };
 const faultName = (k) => (window.BaffyFaults && window.BaffyFaults[k] && window.BaffyFaults[k].seen) || NAMES[k] || k;
@@ -100,7 +100,7 @@ function sessionFaults(s, old = false) {
     out[k] = { checked: k === "tempo" ? base >= 6 : checked, fault, clean: old || k === "tempo" ? !fault : rare(count, base), rate: base ? count / base : 0 };
   }
   // Misma causa: no se cuenta dos veces. Se queda la que más sale; la otra ni suma ni se da por superada.
-  if (out.up.fault && out.close.fault) { if (old) { out.close.fault = false; out.close.clean = true; } else out[out.close.rate > out.up.rate ? "up" : "close"].checked = false; }
+  if (out.up.fault && out.close.fault) { if (old) { out.close.fault = false; out.close.clean = true; } else out[out.close.rate >= out.up.rate / 2 ? "up" : "close"].checked = false; }
   return out;
 }
 
@@ -589,13 +589,16 @@ function palosCard() {
   }).join("")}<button class="pf-row nav" id="pf-unit"><b>Distancias en ${unit() === "yd" ? "yardas" : "metros"}</b><span>›</span></button></div>
   <p class="pf-note">La distancia es la media que apuntas al terminar cada sesión. Los buenos son los que marcas tú.</p>`;
 }
-// ---------- tu swing: las ocho medidas ----------
+// ---------- tu swing: cada medida ----------
 // Cada medida con su estado, a partir de las dos últimas sesiones grabadas desde la vista que la ve.
 const MEASURES = [
   { name: "Postura al colocarte", ks: ["tall", "crouch"], view: "side" },
   { name: "Cabeza al subir el palo", ks: ["down"] },
   { name: "Cabeza en el golpe", ks: ["up"] },
-  { name: "Cadera hacia la bola", ks: ["close"], view: "side" },
+  { name: "Te enderezas al bajar", ks: ["close"], view: "side" },
+  { name: "Brazos al colocarte", ks: ["reach"], view: "side" },
+  { name: "Espalda al subir el palo", ks: ["bend"], view: "side" },
+  { name: "Equilibrio al final", ks: ["balance"], view: "side" },
   { name: "Cadera al subir el palo", ks: ["sway"], view: "front" },
   { name: "Cadera en el golpe", ks: ["hang"], view: "front" },
   { name: "Giro de hombros", ks: ["turn"], view: "front", est: true },
@@ -606,7 +609,7 @@ function swingCard() {
   const log = read("baffy.log", []);
   if (!log.length) return "";
   const rows = MEASURES.map((m) => {
-    const seen = log.filter((e) => (m.view === "front" ? e.front > e.side : m.view === "side" ? e.side >= e.front : true) && e.n).slice(-2);
+    const seen = log.filter((e) => (m.view === "front" ? e.front > e.side : m.view === "side" ? e.side >= e.front : true) && e.n && (m.ks[0] === "tempo" || m.ks.some((k) => k in (e.counts || {})))).slice(-2); // las sesiones de antes no traen las medidas nuevas
     if (!seen.length) return `<div class="pf-row msr na"><b>${m.name}</b><span>Grábate ${m.view === "front" ? "de frente" : "desde atrás"}</span></div>`;
     if (m.est) return `<div class="pf-row msr info"><b>${m.name}</b><span>Estimación</span></div>`;
     const bad = (e) => (m.ks[0] === "tempo" ? !!e.tempo : m.ks.some((k) => repeats(e.counts[k] || 0, e.n)));
@@ -713,7 +716,7 @@ export function ceremony(c, n, again) {
 
 // ---------- el antes y el después ----------
 const PAST = { up: "Subía la cabeza.", down: "Bajaba la cabeza.", tall: "Me colocaba muy de pie.", crouch: "Me colocaba muy agachado.", sway: "Me iba hacia atrás al subir.",
-               close: "Me acercaba a la bola.", hang: "Me quedaba atrás.", turn: "Giraba poco los hombros.", wing: "Encogía el brazo tras el golpe.", flip: "El palo adelantaba a mis manos." };
+               close: "Me enderezaba antes de pegar.", reach: "Estiraba mucho los brazos.", bend: "Me enderezaba al subir.", balance: "Terminaba sin equilibrio.", hang: "Me quedaba atrás.", turn: "Giraba poco los hombros.", wing: "Encogía el brazo tras el golpe.", flip: "El palo adelantaba a mis manos." };
 async function offerBeforeAfter(k, host, inRow) {
   if (!host || !PAST[k]) return;
   const a = await mediaGet(k + ":antes"), d = await mediaGet(k + ":despues");

@@ -323,4 +323,26 @@ button.cam-ear{border:0;font-family:inherit;min-height:40px}
 .molde .good{font-size:14px}
 /* En pantallas bajas, «Antes de empezar» se queda con el consejo de dónde poner el móvil para caber sin scroll */
 @media (max-height:700px){#s-setup .tips li:first-child,#s-setup .tips li:last-child{display:none}}
-#r-nums .looked{margin-top:4px}
+
+/* El repaso del swing: cuatro momentos, cada uno con su imagen y lo medido */
+.review{opacity:0;transition:opacity .5s ease}
+.result.reveal .review{opacity:1}
+.rv-h{margin:6px 0 0;font-family:var(--serif);font-size:20px;letter-spacing:-.01em}
+.rv{display:grid;grid-template-columns:96px 1fr;gap:14px;padding:14px 0;border-top:1px solid var(--line);margin-top:8px}
+.rv + .rv{margin-top:0}
+.rv.nopic{grid-template-columns:1fr}
+.rv.big{grid-template-columns:1fr}
+.rv-pic{display:block;padding:0;border:0;background:none;cursor:pointer;align-self:start}
+.rv-pic img{display:block;width:100%;border-radius:12px;background:#D9D2C1}
+.rv-t{margin:0 0 4px;font-family:var(--serif);font-size:17px}
+.rv-row{display:flex;gap:9px;padding:4px 0;font-size:13px;line-height:1.35}
+.rv-row i,.rv-key i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:5px;background:#B9B19F}
+.rv-row.ok i,.rv-key .ok i{background:var(--gr)}
+.rv-row.bad i,.rv-key .bad i{background:var(--red)}
+.rv-row b{display:block;font-weight:600}
+.rv-row em{font-style:normal;color:var(--mut)}
+.rv-row.bad em{color:var(--red)}
+.rv-note{margin:2px 0 0;font-size:13px;line-height:1.4;color:var(--mut)}
+.rv-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:10px 0 2px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
+.rv-key span{display:flex;gap:6px}
+.rv-key i{margin-top:4px}
