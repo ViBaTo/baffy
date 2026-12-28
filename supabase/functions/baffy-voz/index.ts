@@ -78,9 +78,9 @@ async function agente(): Promise<string> {
   const ag = {
     agent_name: "Baffy (prueba de voz)", language: "es-ES",
     max_call_duration_ms: MAX_MIN * 60_000, end_call_after_silence_ms: 300_000,
-    reminder_max_count: 0, interruption_sensitivity: 0.7, responsiveness: 0.85, begin_message_delay_ms: 800,
-    denoising_mode: "noise-cancellation", data_storage_retention_days: 1,
-    boosted_keywords: ["Baffy", "hierro", "madera", "híbrido", "driver", "wedge", "sand"],
+    reminder_max_count: 0, interruption_sensitivity: 0.7, responsiveness: 0.93, begin_message_delay_ms: 800,
+    denoising_mode: "noise-cancellation", stt_mode: "accurate", data_storage_retention_days: 1,
+    boosted_keywords: ["Baffy", "hierro", "madera", "híbrido", "driver", "wedge", "sand", "pitching", "swing"],
     webhook_url: hook("aviso"), webhook_events: ["call_ended"],
   };
   const hash = await sha(JSON.stringify([llm, ag]));
