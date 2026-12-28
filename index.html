@@ -8,14 +8,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Baffy">
 <title>Baffy</title>
-<script src="i18n.js?v=16"></script>
+<script src="i18n.js?v=17"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=31">
+<link rel="stylesheet" href="styles.css?v=32">
 <link rel="stylesheet" href="profile.css?v=15">
 <link rel="stylesheet" href="baffy.css?v=4">
 <link rel="stylesheet" href="nav.css?v=2">
@@ -67,6 +67,11 @@
         <div class="seg light" id="voice-choice"><button data-voice="no">No</button><button data-voice="si">Sí</button></div>
       </div>
       <small id="voice-help"></small>
+      <div class="row" id="row-chat" hidden><span>Conversar con Baffy</span>
+        <div class="seg light" id="chat-choice"><button data-chat="no">No</button><button data-chat="si">Sí</button></div>
+      </div>
+      <small id="chat-help"></small>
+      <div class="row" id="row-chat-voz" hidden><span>Su voz</span><span class="chat-voz"><select id="chat-voz" class="club-sel" aria-label="Su voz"></select><button class="link-btn" id="b-chat-oir">Oír</button></span></div>
       <label class="row" for="snd-pick"><span>Con cascos</span><select id="snd-pick" class="club-sel"><option value="">Nada</option><option value="ritmo">Tu ritmo bueno</option><option value="cabeza">Tu cabeza, en directo</option><option value="voz">Qué cambia en cada swing</option></select></label>
       <small id="snd-help"></small>
       <label class="row" id="row-height" for="i-height"><span>Tu altura</span><span><input id="i-height" type="number" inputmode="numeric" min="120" max="220" value="175"> cm</span></label>
@@ -84,6 +89,7 @@
   <div class="cam-top"><p class="wordmark">Baffy</p><p class="cam-drill" id="cam-drill" hidden></p><button class="link-btn" id="b-points" aria-pressed="false">Ver puntos</button></div>
   <p class="cam-info" id="cam-info"></p>
   <p class="cam-ear" id="cam-ear" hidden>Te escucho</p>
+  <button class="cam-ear" id="b-voz" hidden>Llamando a Baffy…</button>
   <div class="cam-center">
     <div id="cam-icon" class="cam-icon" aria-hidden="true"></div>
     <h1 id="cam-title">Preparando la cámara</h1>
@@ -278,8 +284,8 @@
 </section>
 
 <script type="module" src="profile.js?v=23"></script>
-<script type="module" src="app.js?v=35"></script>
-<script type="module" src="baffy.js?v=6"></script>
+<script type="module" src="app.js?v=36"></script>
+<script type="module" src="baffy.js?v=7"></script>
 <script type="module" src="nav.js?v=2"></script>
 <script type="module" src="ref.js?v=4"></script>
 <script type="module" src="prep.js?v=2"></script>

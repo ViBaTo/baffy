@@ -294,6 +294,8 @@ h1{margin:0;font-family:var(--serif);font-weight:400;font-size:26px;line-height:
 .cam-ear{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 60px);margin:0;z-index:3;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(0,0,0,.45);color:#fff;font-size:13px;font-weight:600;white-space:nowrap}
 .cam-ear::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:ear 1s ease-in-out infinite}
 .cam-ear[hidden]{display:none}
+button.cam-ear{border:0;font-family:inherit;min-height:40px}
+.chat-voz{display:flex;align-items:center;gap:10px;min-width:0}
 @keyframes ear{50%{opacity:.25}}
 .good-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;font:inherit;font-size:15px;font-weight:600;color:var(--gr);background:var(--card);border:1.5px solid var(--gr);border-radius:999px;cursor:pointer}
 .good-btn i{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--gr);display:grid;place-items:center}
